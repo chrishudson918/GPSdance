@@ -5,7 +5,7 @@
 // song (a 4-minute song is about 85 MB at 44.1 kHz); with many songs (step 2) only the parts in use
 // may be kept.
 
-import { clipsFrom, mixLength, type Project } from '../project/project';
+import { clipsFrom, fadePoints, mixLength, type Project } from '../project/project';
 
 let sharedContext: AudioContext | undefined;
 
@@ -27,6 +27,7 @@ export function decodeSong(bytes: Uint8Array): Promise<AudioBuffer> {
 
 export class Playback {
   private sources: AudioBufferSourceNode[] = [];
+  private gains: GainNode[] = [];
   /** Audio-clock time when "mix time 0" would have played, while playing. */
   private zero = 0;
   private pausedAt = 0;
@@ -59,9 +60,18 @@ export class Playback {
       if (!buffer) continue;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      source.connect(ctx.destination);
-      source.start(startAt + play.delay, play.offset, play.length);
+      // Fades: the clip's loudness over time, as straight lines between points.
+      const gain = ctx.createGain();
+      const begin = startAt + play.delay;
+      const into = play.offset - play.clip.srcIn;
+      fadePoints(play.clip, into).forEach(([t, value], i) => {
+        if (i === 0) gain.gain.setValueAtTime(value, begin);
+        else gain.gain.linearRampToValueAtTime(value, begin + t);
+      });
+      source.connect(gain).connect(ctx.destination);
+      source.start(begin, play.offset, play.length);
       this.sources.push(source);
+      this.gains.push(gain);
     }
     this.zero = startAt - from;
     this.playing = true;
@@ -96,7 +106,9 @@ export class Playback {
       }
       source.disconnect();
     }
+    for (const gain of this.gains) gain.disconnect();
     this.sources = [];
+    this.gains = [];
     this.playing = false;
   }
 }

@@ -30,6 +30,9 @@ export interface Clip {
   srcOut: number;
   /** Where the clip starts on the mix's timeline, in seconds. */
   start: number;
+  /** Fade-in and fade-out lengths, in seconds (0 = none). Each is at most half the clip. */
+  fadeIn: number;
+  fadeOut: number;
 }
 
 export interface Project {
@@ -66,7 +69,7 @@ export function songPath(index: number, name: string): string {
 export function withOnlySong(project: Project, song: Omit<Song, 'id' | 'path'>): Project {
   const id = newId('s');
   const placed: Song = { ...song, id, path: songPath(0, song.name) };
-  const clip: Clip = { id: newId('c'), songId: id, srcIn: 0, srcOut: song.duration, start: 0 };
+  const clip: Clip = { id: newId('c'), songId: id, srcIn: 0, srcOut: song.duration, start: 0, fadeIn: 0, fadeOut: 0 };
   const untitled = project.songs.length === 0 || project.title === baseName(project.songs[0].name);
   return {
     ...project,
@@ -105,4 +108,96 @@ export function clipsFrom(project: Project, from: number): ClipPlay[] {
     plays.push({ clip, delay: Math.max(0, clip.start - from), offset: clip.srcIn + into, length: end - clip.start - into });
   }
   return plays.sort((a, b) => a.delay - b.delay);
+}
+
+// ---------- Edits ----------
+// Each edit returns a new project and leaves the old one as it was, so undo can keep old projects
+// as they are. Drags pass the project as it was when the drag began plus how far the mouse moved,
+// so a drag never adds up rounding errors.
+
+/** The shortest a clip can be trimmed or split to, in seconds. */
+export const MIN_CLIP = 0.1;
+
+const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+/** Fades are set in tenths of a second, like the mockup. */
+const tenths = (v: number) => Math.round(v * 10) / 10;
+
+export function findClip(project: Project, clipId: string): Clip | undefined {
+  return project.clips.find((c) => c.id === clipId);
+}
+
+/** Keeps each fade within half the clip (after a trim or split made the clip shorter). */
+function fitFades(clip: Clip): Clip {
+  const half = clipLength(clip) / 2;
+  return { ...clip, fadeIn: Math.min(clip.fadeIn, half), fadeOut: Math.min(clip.fadeOut, half) };
+}
+
+function replaceClip(project: Project, clipId: string, change: (clip: Clip) => Clip): Project {
+  return { ...project, clips: project.clips.map((c) => (c.id === clipId ? fitFades(change(c)) : c)) };
+}
+
+/** Drag the clip's left edge by `by` seconds: the start of the song part moves, its end stays put. */
+export function trimStart(project: Project, clipId: string, by: number): Project {
+  return replaceClip(project, clipId, (c) => {
+    const d = clamp(by, Math.max(-c.srcIn, -c.start), clipLength(c) - MIN_CLIP);
+    return { ...c, srcIn: c.srcIn + d, start: c.start + d };
+  });
+}
+
+/** Drag the clip's right edge by `by` seconds (not past the end of the song). */
+export function trimEnd(project: Project, clipId: string, by: number): Project {
+  return replaceClip(project, clipId, (c) => {
+    const duration = project.songs.find((s) => s.id === c.songId)?.duration ?? c.srcOut;
+    return { ...c, srcOut: clamp(c.srcOut + by, c.srcIn + MIN_CLIP, duration) };
+  });
+}
+
+/** Drag the whole clip along the timeline by `by` seconds (not before 0:00). */
+export function moveClip(project: Project, clipId: string, by: number): Project {
+  return replaceClip(project, clipId, (c) => ({ ...c, start: Math.max(0, c.start + by) }));
+}
+
+/** Sets the fade lengths, rounded to tenths of a second and kept within half the clip each. */
+export function setFades(project: Project, clipId: string, fadeIn: number, fadeOut: number): Project {
+  return replaceClip(project, clipId, (c) => {
+    const half = Math.floor((clipLength(c) / 2) * 10) / 10; // in tenths too, rounded down to stay within half
+    return { ...c, fadeIn: clamp(tenths(fadeIn), 0, half), fadeOut: clamp(tenths(fadeOut), 0, half) };
+  });
+}
+
+/**
+ * Cuts a clip in two at mix time `at`. The first piece keeps the fade-in, the second the fade-out.
+ * Returns null when `at` isn't inside the clip (with at least MIN_CLIP on each side).
+ */
+export function splitClip(project: Project, clipId: string, at: number): { project: Project; secondId: string } | null {
+  const c = findClip(project, clipId);
+  if (!c || at < c.start + MIN_CLIP || at > clipEnd(c) - MIN_CLIP) return null;
+  const cut = c.srcIn + (at - c.start);
+  const first = fitFades({ ...c, srcOut: cut, fadeOut: 0 });
+  const second = fitFades({ ...c, id: newId('c'), srcIn: cut, start: at, fadeIn: 0 });
+  const clips = project.clips.flatMap((x) => (x.id === clipId ? [first, second] : [x]));
+  return { project: { ...project, clips }, secondId: second.id };
+}
+
+export function deleteClip(project: Project, clipId: string): Project {
+  return { ...project, clips: project.clips.filter((c) => c.id !== clipId) };
+}
+
+/** The clip under the playhead, if exactly one is (so Split knows what to cut with nothing picked). */
+export function clipAt(project: Project, at: number): Clip | undefined {
+  const under = project.clips.filter((c) => at > c.start && at < clipEnd(c));
+  return under.length === 1 ? under[0] : undefined;
+}
+
+/**
+ * How loud a clip plays over time, for its fades: points (seconds from where playback starts in the
+ * clip, gain 0..1) joined by straight lines. `into` = how far into the clip playback starts.
+ * Straight-line fades for now; the shape is judged by ear later (docs/LESSONS.md: Claude can't hear).
+ */
+export function fadePoints(clip: Clip, into: number): [number, number][] {
+  const length = clipLength(clip);
+  const gain = (x: number) =>
+    Math.min(1, clip.fadeIn > 0 ? x / clip.fadeIn : 1, clip.fadeOut > 0 ? (length - x) / clip.fadeOut : 1);
+  const xs = [into, clip.fadeIn, length - clip.fadeOut, length].filter((x) => x >= into && x <= length);
+  return [...new Set(xs)].sort((a, b) => a - b).map((x) => [x - into, Math.max(0, gain(x))]);
 }
