@@ -39,8 +39,8 @@ How the real app gets built: in what order, what the first runnable version hold
 
 Each piece is checked here (`npm run check` and the browser), then pushed live after the user's OK. The user clicks through it on the Dell and says what they see.
 
-1. Sign in, pick a song from Drive, see its waveform, play it, move the playhead.
-2. Trim, split, delete, fades, undo/redo.
+1. Sign in, pick a song from Drive, see its waveform, play it, move the playhead. **Built and live; the user tried it with their personal Gmail (2026-12-01).**
+2. Trim, split, delete, fades, undo/redo. **Built and live (2026-12-01); waiting on the user's Dell try.**
 3. Speed and volume.
 4. BPM, the ruler (Time / Measures / 8-counts), fixing the "1", snap and grid lines.
 5. Censor; save to Drive and reopen; export MP3 and WAV.

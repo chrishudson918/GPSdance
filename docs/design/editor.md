@@ -33,6 +33,17 @@ What the project file needs for this: per song a time signature and the "1" posi
 
 - **8-counts in 3/4 and 6/8 count the felt beats** (decided 2026-12-01): 6/8 has 2 counts per measure (an 8-count = 4 measures); 3/4 has 1 count per measure, like a waltz step (an 8-count = 8 measures). Counts always line up with measures.
 
+## Editing rules as built (step 1, pieces 1–2)
+
+- **Pick a piece** by clicking it (white outline); the click also moves the playhead there. Clicking empty timeline clears the pick.
+- **Trim** by dragging a piece's left or right edge; never past the song's start or end, never shorter than 0.1 s. **Move** by dragging its middle; never before 0:00.
+- **Split** cuts at the playhead: the picked piece, or with nothing picked, the one piece under the playhead. The first half keeps the fade-in, the second half keeps the fade-out.
+- **Fades:** drag the white dots at a piece's top corners, or the Fade dialog. Lengths are in tenths of a second, each at most half the piece (a bigger number is capped, not refused). Straight-line fades for now, until judged by ear.
+- **Undo/Redo:** unlimited; a whole drag is one step; the project name isn't part of undo. Opening a different song starts a fresh undo list. Keys: Space play/pause, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, Delete/Backspace.
+- Edits made while playing are heard right away (playback restarts from the same spot).
+
+Code: the edits are pure functions in [project.ts](../../src/project/project.ts); undo is [history.ts](../../src/editor/history.ts).
+
 ## Review once it's running
 
 UX ideas from the user, to go over with real audio in the first build (none changes the project file):

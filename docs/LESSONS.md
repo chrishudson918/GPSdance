@@ -38,6 +38,7 @@ These were learned on sportio-tv and still apply here.
 
 - **A website restriction on the Picker API key makes the Picker say "The API developer key is invalid".** It failed with our two addresses, and still failed with `https://docs.google.com/*` added; it worked with Application restrictions = None (the key still limited to the Google Picker API only). Sign-in and Drive calls weren't affected (they use the OAuth token, not the key). Found 2026-11-10 in test 5. The cause isn't known yet: work it out before the district's real key is made.
 - **Google key changes take a few minutes to apply.** Wait about 5 minutes after saving before deciding a change didn't work.
+- **While the Google Cloud project is in testing mode, only its listed test users can sign in.** A district account gets "Access blocked: … has not completed the Google verification process". Test with the personal Gmail (a listed test user) until the district's own project exists. Cost a round trip on 2026-12-01.
 - **Load Google's scripts once and share the wait** ([google.ts](../src/google/google.ts) `loadScript`). React's StrictMode runs page setup twice in development; the second run saw the script tag already there, went on early, and hit "gapi is not defined".
 
 ## Claude Code
@@ -47,4 +48,6 @@ These were learned on sportio-tv and still apply here.
 - **Testing audio pages without real songs:** build test tracks in the page with `OfflineAudioContext`, wrap them as `File`s, put them on the file input with `DataTransfer`, and dispatch `change`. Keep each `javascript_tool` call under about 40 s (it times out at 45 s).
 - **Testing a page in the built-in browser:** it isn't signed in to anything. Files outside the project folder render as static snapshots. Add `<meta name="viewport" content="width=device-width,initial-scale=1">` for phone-width tests. Screenshots can lag a step behind; check state with `javascript_tool` before deciding a click failed.
 - **The built-in browser may run no `requestAnimationFrame` frames while its pane is hidden** (0 per second, measured 2026-11-18), so anything animated by rAF looks frozen in tests. Drive mockup clocks with `setInterval`, or check frames with a quick rAF counter before calling it a bug.
+- **Testing drags in the built-in browser: dispatch PointerEvents from `javascript_tool`** (with a `pointerId`), not real mouse drags. Screenshot coordinates didn't line up with the page and lagged, so mouse drags landed in the wrong spot (2026-12-01). For React inputs, set the value with the native `value` setter, then dispatch an `input` event.
+- **Testing the Editor without Drive:** in `npm run dev`, `window.gpsdanceTest.openSong(name, bytes)` opens a song made in the page (development only; it isn't in the build).
 - **Python on this PC:** `python -I` can't import user-site packages (e.g. Pillow); use `python -P`. Write long scripts to a file instead of a quote-heavy Bash heredoc.
