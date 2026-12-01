@@ -1,6 +1,6 @@
 # Editor design
 
-What's decided for the Editor screen. Requirements: [REQUIREMENTS.md](../REQUIREMENTS.md) §2–3.
+What's decided for the Editor screen. Requirements: [REQUIREMENTS.md](../REQUIREMENTS.md) §2–3. Build order and the first version: [build-plan.md](build-plan.md).
 
 ## Layout: option A (picked 2026-11-18)
 
@@ -31,7 +31,7 @@ These change what a project file stores, so they were settled before the build.
 
 What the project file needs for this: per song a time signature and the "1" position (plus the BPM it already has); per overlap which grid to show. Tempo flags are worked out from the songs, not stored.
 
-Open detail: how 8-counts are numbered across a 3/4 or 6/8 song (dancers still count in 8s). Decide when the ruler is built.
+- **8-counts in 3/4 and 6/8 count the felt beats** (decided 2026-12-01): 6/8 has 2 counts per measure (an 8-count = 4 measures); 3/4 has 1 count per measure, like a waltz step (an 8-count = 8 measures). Counts always line up with measures.
 
 ## Review once it's running
 

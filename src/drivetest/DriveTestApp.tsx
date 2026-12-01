@@ -166,7 +166,7 @@ export default function DriveTestApp() {
         <div className="build">
           <p>build {build.version}</p>
           <p>
-            <a href="../">Device check</a> · <a href="../poc/">Tests 1–4</a>
+            <a href="../device-check/">Device check</a> · <a href="../poc/">Tests 1–4</a>
           </p>
         </div>
       </header>

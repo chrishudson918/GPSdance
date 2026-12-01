@@ -93,11 +93,12 @@ The user (and later the pilot group) judges anything heard by ear. Claude measur
 
 ## What's built now
 
-- **Starter page** ([src/App.tsx](../../src/App.tsx), checks in [src/deviceCheck.ts](../../src/deviceCheck.ts)): "Will it work on this computer?" Shows browser, memory (Chrome rounds it and caps it at 8 GB), Web Audio, WASM, and the address reached, with a **Copy these results** button. Replaced by the real app later.
+- **The Editor** at the main address ([src/editor/](../../src/editor/)), built in pieces ([build-plan.md](build-plan.md)). Project model in [src/project/](../../src/project/), playback and waveforms in [src/audio/](../../src/audio/). In development only, `window.gpsdanceTest.openSong(name, bytes)` opens a song without Google, for browser tests.
+- **Device check** at `/device-check/` ([src/devicecheck/](../../src/devicecheck/)): "Will it work on this computer?" Shows browser, memory (Chrome rounds it and caps it at 8 GB), Web Audio, WASM, and the address reached, with a **Copy these results** button.
 - **Checks:** `npm run check` = TypeScript type check + Vitest. GitHub Actions runs them on every push and pull request; pushes to `main` that pass are published to GitHub Pages ([.github/workflows/deploy.yml](../../.github/workflows/deploy.yml)).
 - **Paths:** the site lives at `/GPSdance/` (`base` in `vite.config.ts`), in dev and preview too.
 - **Versions:** pinned exactly in `package.json` (Vite 8.3.5, React 19.3.1, TypeScript 7.0.2, Vitest 5.1.0; audio: signalsmith-stretch 1.3.2, web-audio-beat-detector 8.2.39, @breezystack/lamejs 1.2.7), Node 22 (`.nvmrc`).
-- **Four pages:** `index.html` (device check), `poc/index.html` (tests 1–4), `drive-test/index.html` (test 5) and `long-show/index.html` (long-show memory test), all listed in `build.rollupOptions.input` in `vite.config.ts`.
+- **Five pages:** `index.html` (the Editor), `device-check/index.html`, `poc/index.html` (tests 1–4), `drive-test/index.html` (test 5) and `long-show/index.html` (long-show memory test), all listed in `build.rollupOptions.input` in `vite.config.ts`.
 - **Google code** ([src/google/](../../src/google/)), meant to carry over to the real app: [config.ts](../../src/google/config.ts) (client ID, Picker key, project number: all public by design), [google.ts](../../src/google/google.ts) (sign-in with a token kept in memory only, the Picker, Drive calls; uploads are resumable, so no 5 MB limit), [gpsmix.ts](../../src/google/gpsmix.ts) (write and read the `.gpsmix` zip; songs stored uncompressed).
 
 ## Proof-of-concept page (tests 1–4)

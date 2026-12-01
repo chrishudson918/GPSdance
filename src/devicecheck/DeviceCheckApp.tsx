@@ -8,7 +8,7 @@ const buildDate = new Date(build.date).toLocaleDateString('en-US', {
   year: 'numeric',
 });
 
-/** Starter page: shows whether this computer can run the app. Replaced by the real app later. */
+/** The device check (/device-check/): shows whether this computer can run the app. */
 export default function App() {
   const results = useMemo(() => runChecks(readDeviceInfo()), []);
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle');
@@ -62,10 +62,13 @@ export default function App() {
       </section>
 
       <p className="small">
-        <a href="poc/">Chromebook tests 1–4 (proof of concept)</a>
+        <a href="../">Open the app</a>
       </p>
       <p className="small">
-        <a href="long-show/">Long-show memory test</a>
+        <a href="../poc/">Chromebook tests 1–4 (proof of concept)</a>
+      </p>
+      <p className="small">
+        <a href="../long-show/">Long-show memory test</a>
       </p>
 
       <footer className="muted small">Commit {build.commit}</footer>

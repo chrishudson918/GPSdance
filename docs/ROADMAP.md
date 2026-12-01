@@ -9,10 +9,13 @@ Ideas go on here only with the user's yes, after a check against [VISION.md](VIS
 
 ## Now
 
+- **Build step 1: the one-song Editor** (all tools, Drive in and out), tried on the Dell in five pieces. [design/build-plan.md](design/build-plan.md).
 - Chromebook proof of concept (6 tests; [design/tech-stack.md](design/tech-stack.md)), the build-vs-buy decision point. All six have passed; left: test 5 on the Chromebook from the live address, test 6 with a student login, and fixing the Picker key's website restriction.
 - Long-show memory test on the Dell 3120 (page built 2026-11-18). Straight play, jumps and live slowing at 75% have passed in short runs (tab 250 MB at 75%, 2026-11-19); a full 40-minute run at a practice speed is next. See [design/player.md](design/player.md).
 
 ## Done
+
+- Editor build plan approved (2026-12-01): [design/build-plan.md](design/build-plan.md).
 
 - Project setup and the GitHub repo (2026-11-05).
 - Build-vs-buy write-up; recommendation approved (2026-11-05).
@@ -26,7 +29,7 @@ Ideas go on here only with the user's yes, after a check against [VISION.md](VIS
 
 ## Next
 
-- Editor build plan (interview: build order, first runnable version), then the build.
+- Build steps 2–5 of [design/build-plan.md](design/build-plan.md): multi-song, Player, transitions + effects, sharing extras. The January 1 line is decided around mid-December.
 - Pilot group set up.
 
 ## Later

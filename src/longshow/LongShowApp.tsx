@@ -3,7 +3,7 @@
 // A test bench, not the real Player. Songs are picked from the computer and stay there.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { readDeviceInfo, runChecks } from '../deviceCheck';
+import { readDeviceInfo, runChecks } from '../devicecheck/deviceCheck';
 import { formatTime } from '../poc/mixPlan';
 import { audioContext } from '../poc/audio';
 import { readDropouts, ShowPlayer } from './engine';
@@ -146,7 +146,7 @@ export default function LongShowApp() {
         <div className="build">
           <p>build {build.version}</p>
           <p>
-            <a href="../">Device check</a>
+            <a href="../device-check/">Device check</a>
           </p>
         </div>
       </header>

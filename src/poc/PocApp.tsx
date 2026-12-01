@@ -2,7 +2,7 @@
 // Songs are picked from the computer and stay there: nothing is uploaded.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { readDeviceInfo, runChecks } from '../deviceCheck';
+import { readDeviceInfo, runChecks } from '../devicecheck/deviceCheck';
 import {
   audioContext,
   beatTimes,
@@ -267,7 +267,7 @@ export default function PocApp() {
         <div className="build">
           <p>build {build.version}</p>
           <p>
-            <a href="../">Device check</a>
+            <a href="../device-check/">Device check</a>
           </p>
         </div>
       </header>
