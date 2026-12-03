@@ -1,7 +1,7 @@
 // A song row's left header (piece 3; look picked 2026-12-02 from /mockups/speed-volume/, then
 // changed the same day: Speed became a slider too). Three lines, stacked: the name; Volume (speaker
-// icon, a slider 0-100%, its value on the right); Speed (dial icon, a slider 50-150% in 10% steps,
-// its value on the right: click the value to type any percentage). Double-click a slider to put it
+// icon, a slider 0-100%, its value on the right); Speed (dial icon, a slider 50-100% in 10% steps,
+// its value on the right: click the value to type any whole percentage; outside 50-100 = 100%). Double-click a slider to put it
 // back to 100%. A value other than 100% shows in yellow so a changed song stands out.
 //
 // Each change is one undo step: a whole slider drag or a typed number.
@@ -12,7 +12,7 @@
 // which sets each bar's --level directly (no React redraw per frame).
 
 import { useRef, useState, type FocusEvent, type PointerEvent } from 'react';
-import { MAX_SPEED, MIN_SPEED, type Song } from '../project/project';
+import { MAX_SPEED, MIN_SPEED, typedSpeed, type Song } from '../project/project';
 import { formatTime } from './format';
 import { Icon } from './icons';
 
@@ -62,13 +62,14 @@ export default function SongHead({ song, color, mute, solo, onMute, onSolo, widt
     setTyping(String(speed));
   }
 
-  /** Closes the typing box; with `apply`, the typed speed is set (rounded to 1%, kept within 50-150%). */
+  /** Closes the typing box; with `apply`, the typed speed is set (see typedSpeed: outside 50-100 = 100%). */
   function finishTyping(apply: boolean, text: string) {
     if (!open.current) return;
     open.current = false;
     setTyping(null);
     const value = Number(text.replace('%', '').trim());
-    if (apply && text.trim() !== '' && Number.isFinite(value)) once(() => edits.onSpeed(song.id, value / 100));
+    // Text that isn't a number changes nothing; a number outside 50-100 means 100%.
+    if (apply && text.trim() !== '' && Number.isFinite(value)) once(() => edits.onSpeed(song.id, typedSpeed(value)));
   }
 
   /** What every slider shares: a drag (or arrow keys) is one undo step, and it never keeps focus. */
@@ -138,7 +139,7 @@ export default function SongHead({ song, color, mute, solo, onMute, onSolo, widt
               className={speed !== 100 ? 'sh-num sh-click changed' : 'sh-num sh-click'}
               role="button"
               tabIndex={0}
-              title="Click to type a speed (50-150%)"
+              title="Click to type a speed (50-100%)"
               onClick={startTyping}
               onKeyDown={(e) => e.key === 'Enter' && startTyping()}
             >

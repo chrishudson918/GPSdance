@@ -30,8 +30,8 @@ export interface Song {
    */
   censors: Censor[];
   /**
-   * Speed, same pitch (piece 3, 2026-12-02): 1 = as the file is, 0.5 = half speed, 1.5 = 50% faster.
-   * Set in 1% steps, 50%-150%. For the whole song: every clip of it plays at this speed.
+   * Speed, same pitch (piece 3, 2026-12-02): 1 = as the file is, 0.5 = half speed. Whole percents,
+   * 50%-100% (the user: never faster than the file). For the whole song: every clip plays at it.
    */
   speed: number;
   /**
@@ -271,10 +271,11 @@ export function fadePoints(clip: Clip, into: number, speed: number): [number, nu
 // ---------- Speed and volume (piece 3, decided 2026-12-02) ----------
 
 export const MIN_SPEED = 0.5;
-export const MAX_SPEED = 1.5;
+/** Never faster than the file (the user, 2026-12-02; it was 150%). */
+export const MAX_SPEED = 1;
 
 /**
- * Sets a song's speed (rounded to 1%, kept within 50%-150%). Its clips get longer or shorter, and
+ * Sets a song's speed (rounded to 1%, kept within 50%-100%). Its clips get longer or shorter, and
  * each clip after the song's first one slides so it starts where it would at the new speed: pieces
  * that touched still touch, and the gaps between them stretch with the speed. Fades keep their
  * length in seconds (capped at half the clip).
@@ -290,6 +291,15 @@ export function setSpeed(project: Project, songId: string, speed: number): Proje
     c.songId === songId ? fitFades({ ...c, start: anchor + ((c.start - anchor) * old) / next }, next) : c,
   );
   return { ...project, songs, clips };
+}
+
+/**
+ * A speed typed by hand, in percent, as a speed to set: rounded to a whole percent; anything
+ * outside 50-100% goes back to 100% (the user's rule, 2026-12-02), as does anything that isn't a number.
+ */
+export function typedSpeed(percent: number): number {
+  const whole = Math.round(percent);
+  return Number.isFinite(whole) && whole >= MIN_SPEED * 100 && whole <= MAX_SPEED * 100 ? whole / 100 : 1;
 }
 
 /** Sets a song's volume slider position (0..1, rounded to 1%). */

@@ -11,6 +11,7 @@ import {
   splitClip,
   trimEnd,
   trimStart,
+  typedSpeed,
   volumeGain,
   withOnlySong,
   type Project,
@@ -47,12 +48,12 @@ describe('setSpeed', () => {
     expect(p.clips.map((c) => +c.start.toFixed(6))).toEqual([10, 66.25, 110]);
   });
 
-  it('rounds to 1% and stays within 50%-150%', () => {
+  it('rounds to 1% and stays within 50%-100%', () => {
     const p = threePieces();
     const id = p.songs[0].id;
     expect(setSpeed(p, id, 0.333).songs[0].speed).toBe(0.5);
-    expect(setSpeed(p, id, 9).songs[0].speed).toBe(1.5);
-    expect(setSpeed(p, id, 1.014).songs[0].speed).toBe(1.01);
+    expect(setSpeed(p, id, 9).songs[0].speed).toBe(1);
+    expect(setSpeed(p, id, 0.874).songs[0].speed).toBe(0.87);
   });
 
   it('keeps fade lengths as heard, capped at half the shorter piece', () => {
@@ -60,9 +61,9 @@ describe('setSpeed', () => {
     p = setFades(p, p.clips[0].id, 2, 4);
     const slow = setSpeed(p, p.songs[0].id, 0.5); // 20 s long
     expect(slow.clips[0]).toMatchObject({ fadeIn: 2, fadeOut: 4 });
-    const fast = setSpeed(p, p.songs[0].id, 1.5); // 6.67 s long: fades capped at 3.33 s
-    expect(fast.clips[0].fadeIn).toBe(2);
-    expect(fast.clips[0].fadeOut).toBeCloseTo(10 / 3, 6);
+    const longer = setFades(slow, slow.clips[0].id, 3, 8);
+    const back = setSpeed(longer, longer.songs[0].id, 1); // 10 s long again: fades capped at 5 s
+    expect(back.clips[0]).toMatchObject({ fadeIn: 3, fadeOut: 5 });
   });
 
   it('goes back to the same places when set back to 100%', () => {
@@ -115,6 +116,23 @@ describe('editing at a speed', () => {
       [4, 1],
       [200, 1],
     ]);
+  });
+});
+
+describe('typedSpeed', () => {
+  it('takes a whole percent from 50 to 100', () => {
+    expect(typedSpeed(50)).toBe(0.5);
+    expect(typedSpeed(87)).toBe(0.87);
+    expect(typedSpeed(99.6)).toBe(1);
+    expect(typedSpeed(100)).toBe(1);
+  });
+
+  it('goes back to 100% for anything outside 50-100', () => {
+    expect(typedSpeed(49)).toBe(1);
+    expect(typedSpeed(101)).toBe(1);
+    expect(typedSpeed(150)).toBe(1);
+    expect(typedSpeed(0)).toBe(1);
+    expect(typedSpeed(Number.NaN)).toBe(1);
   });
 });
 
