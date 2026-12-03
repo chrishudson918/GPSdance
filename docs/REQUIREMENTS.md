@@ -25,7 +25,7 @@
   - beat-matched: the tempo and beats of the two songs line up across the change;
   - sound-effect bridge: an effect (whoosh, boom, riser…) placed over the change.
 - **One tempo for the whole mix** (optional): pick a target BPM and every song is stretched to it.
-- **Tempo detection:** the app finds a song's BPM when it's opened, and that becomes the project's BPM. It can be typed by hand if it guesses wrong.
+- **Tempo detection:** the app finds a song's BPM when it's opened, and that becomes the project's BPM. If it guesses wrong it can be tapped along in a BPM window (with a mini player) or typed by hand (tap added 2026-12-02, the user's request).
 - **Time and measures** (added 2026-11-18, made simpler 2026-12-02): the ruler and the clock show measures together with the time. One grid for the project, like REAPER: measure 1 at 0:00, 4/4, at the project's BPM (following the song's Speed). The user trims the song so it starts on its "1" and lines it up with a measure line. Snap to grid on/off; grid lines at 1/2, 1/4, 1/8 or 1/16 notes. A click track (listening only) checks the grid by ear. Details: [design/editor.md](design/editor.md).
 - **Later (moved out 2026-12-02, the user: too much for now):** 8-counts on the timeline; 3/4 and 6/8; fixing each song's "1" with a flag, ◀ / ▶ or tap along; a grid per song with tempo flags. How a second song at another BPM fits the project's grid is settled in step 2.
 - **Volume leveling:** bring every song in a mix to the same loudness.
