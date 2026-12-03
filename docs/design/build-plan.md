@@ -23,7 +23,7 @@ How the real app gets built: in what order, what the first runnable version hold
 - **Address:** the app takes over `/GPSdance/`. The device check moves to `/GPSdance/device-check/`, linked from the app. The test pages (`/poc/`, `/long-show/`, `/drive-test/`) stay until the Player replaces them.
 - **Drive in, Drive out:** sign in with Google, pick the song with Google's Picker, save the project as a `.gpsmix` in Drive, reopen it later. Export MP3 or WAV as a download or to Drive. Builds on the test-5 code in `src/google/`.
 - **Trim, split, fades, undo:** drag the song's edges to trim; Split at the playhead and delete a piece; drag the fade dots; unlimited undo/redo.
-- **Speed and volume:** Speed −/+ (same pitch) and Volume −/+ beside the song row. While editing, the speed plays live (the long-show approach); export renders it offline.
+- **Speed and volume:** sliders in each song's row header: Speed 50%–100% in 10% steps (same pitch; click the value to type one) and Volume 0%–100%; plus a level meter and Mute / Solo (listening only), added at the user's request. While editing, the speed plays live (the long-show approach); export renders it offline. Rules: [editor.md](editor.md).
 - **BPM, ruler, snap:** BPM found automatically and fixable by hand; the ruler switch Time → Measures → 8-counts; fix the "1" (tap along, ◀ / ▶, or click); 4/4, 3/4 or 6/8; snap to grid on/off; grid lines 1/2–1/16.
   - **8-counts in 3/4 and 6/8 (decided 2026-12-01): count the felt beats.** 6/8 has 2 counts per measure (an 8-count = 4 measures); 3/4 has 1 count per measure, like a waltz step (an 8-count = 8 measures). Counts always line up with measures.
 - **Censor:** select time in the ruler, click Censor; the slice plays backward. **Built early (2026-12-02),** replacing the zoom-and-box plan; see [editor.md](editor.md).
@@ -42,7 +42,7 @@ Each piece is checked here (`npm run check` and the browser), then pushed live a
 
 1. Sign in, pick a song from Drive, see its waveform, play it, move the playhead. **Built and live; the user tried it with their personal Gmail (2026-12-01).**
 2. Trim, split, delete, fades, undo/redo. **Built and live (2026-12-01); tried by the user on their desktop (2026-12-02).** Their feedback became a fixes round (transport, loop, REAPER-style fades, keys) and the censor, both live (2026-12-02).
-3. Speed and volume. **Built (2026-12-02), not live yet:** interviewed and mocked up (`/mockups/speed-volume/`); the rules are in [editor.md](editor.md), "Speed and volume".
+3. Speed and volume. **Built and live (2026-12-02):** interviewed and mocked up (`/mockups/speed-volume/`), then changed twice after the user saw it (Speed became a 50–100% slider). The meter, Mute and Solo came in too (`/mockups/mute-solo/`, layout 1). Rules in [editor.md](editor.md). Not yet tried by ear or on the Dell.
 4. BPM, the ruler (measures shown with the time), fixing the "1", snap (magnet, off by default) and grid lines (1/2–1/16).
 5. Save to Drive and reopen; export MP3 and WAV (the censor was built early).
 
