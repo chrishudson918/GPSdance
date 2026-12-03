@@ -89,6 +89,16 @@ Asked for by the user from REAPER's track header; interviewed, then layout 1 of 
 - **Cost (the user asked that the eye candy stays cheap):** per song, one splitter and two level readers (`AnalyserNode`, 256 samples). The frame loop that already moves the playhead reads them and sets each bar's height with a CSS variable, with no React redraw. A read took well under a thousandth of a millisecond on the desktop. Nothing runs while stopped. Code: `levels()` in [playback.ts](../../src/audio/playback.ts), `drawMeters` in [EditorApp.tsx](../../src/editor/EditorApp.tsx).
 - No keys for Mute / Solo for now (S is Split).
 
+### Zoom (built 2026-12-02)
+
+The user's picks; mockup option B of `/mockups/zoom/`. A view setting: not saved, not undone.
+
+- **Mouse wheel** over the waveforms or the ruler zooms in time (about 20% a notch, 1–200 pixels per second). The playhead stays where it is on screen; if it's off screen, the middle of the view stays put.
+- **Shift + wheel** moves sideways (the browser's own behavior). **The wheel over the song headers** (or the corner above them) scrolls up and down between songs.
+- **Ctrl + wheel** makes all song rows taller or shorter together, from 110 px (the header needs it) up to the view's height, keeping the spot under the mouse still. It also catches a laptop trackpad's pinch, so a pinch changes row height, not time.
+- **Toolbar, after Grid:** Zoom out, Zoom in (around the playhead, like the wheel) and **Fit selection**: the selected time fills the width (3% margin each side) and the songs with audio inside it fill the height, scrolled to the first. Greyed out with no time selection. Opening a song fits it to the width and sets rows back to 110 px.
+- Code: the math in [zoom.ts](../../src/editor/zoom.ts) (tested), the wheel and scrolling in [Timeline.tsx](../../src/editor/Timeline.tsx).
+
 ### Keys
 
 Space play/stop · W back to start · ← / → held = rewind / fast forward · L loop on/off · S split · C censor · Esc clear the time selection · Delete/Backspace delete the picked piece (or the picked censor) · Ctrl+Z undo · Ctrl+Y or Ctrl+Shift+Z redo.
@@ -100,5 +110,5 @@ Code: the edits are pure functions in [project.ts](../../src/project/project.ts)
 UX ideas from the user, to go over with real audio in the first build (none changes the project file):
 
 - Drag a row's edge to make song rows taller or shorter.
-- Mouse wheel / trackpad zooms in and out; Shift + scroll moves sideways.
+- ~~Mouse wheel / trackpad zooms in and out; Shift + scroll moves sideways.~~ Built 2026-12-02 (see "Zoom").
 - Which toolbar buttons to include (the user has thoughts).

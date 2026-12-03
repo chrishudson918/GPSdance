@@ -81,6 +81,25 @@ const PATHS = {
       <path d="M14 3l5 2v3l-5-2z" fill="currentColor" stroke="none" />
     </>
   ),
+  zoomIn: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="M15.5 15.5L21 21M7.5 10.5h6" />
+    </>
+  ),
+  fit: (
+    <>
+      <path d="M3 8V4h4M21 8V4h-4M3 16v4h4M21 16v4h-4" />
+      <circle cx="11" cy="11" r="4" />
+      <path d="M14 14l3 3" />
+    </>
+  ),
   undo: (
     <>
       <path d="M9 14L4 9l5-5" />

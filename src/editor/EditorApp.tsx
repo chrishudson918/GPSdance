@@ -8,6 +8,7 @@
 // Piece 4 (2026-12-02): the BPM is found when a song opens and becomes the project's grid (measure
 // 1 at 0:00, 4/4, following Speed); measures in the ruler and clock; Snap and the grid size in the
 // toolbar; a click track by the clock (listening only).
+// Zoom (2026-12-02): Zoom out / Zoom in / Fit selection in the toolbar; the wheel zooms (Timeline.tsx).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { findBpm } from '../audio/bpm';
@@ -44,8 +45,9 @@ import FadeDialog from './FadeDialog';
 import { changeAll, finishDrag, preview, record, redo, startHistory, undo, type History } from './history';
 import { Icon } from './icons';
 import type { BpmStatus, SongEdits } from './SongHead';
-import Timeline, { HEAD_WIDTH, type DragKind } from './Timeline';
+import Timeline, { HEAD_WIDTH, type DragKind, type TimelineControls } from './Timeline';
 import Transport from './Transport';
+import { MAX_ZOOM, MIN_ROW_HEIGHT, MIN_ZOOM, ZOOM_STEP } from './zoom';
 
 /** What's held for each song while it's open: its file (for saving later), audio and waveform. */
 interface LoadedSong {
@@ -53,9 +55,6 @@ interface LoadedSong {
   audio: AudioBuffer;
   peaks: Peaks;
 }
-
-const MIN_ZOOM = 1; // pixels per second
-const MAX_ZOOM = 200;
 
 function errorText(err: unknown): string {
   if (err instanceof DriveError && err.status === 401) return 'Your Google sign-in has run out (it lasts an hour). Sign in again.';
@@ -136,6 +135,10 @@ export default function EditorApp() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [zoom, setZoom] = useState(10);
+  /** Height of the song rows (a view setting, not saved). */
+  const [rowHeight, setRowHeight] = useState(MIN_ROW_HEIGHT);
+  /** The timeline's zoom actions, for the toolbar's buttons. */
+  const timelineControls = useRef<TimelineControls | null>(null);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   /** The time selection, dragged in the ruler (not part of the project or of undo). */
@@ -322,6 +325,7 @@ export default function EditorApp() {
     // Fit the whole song on the screen.
     const visible = (main.current?.clientWidth ?? 1000) - HEAD_WIDTH - 40;
     setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, visible / audio.duration)));
+    setRowHeight(MIN_ROW_HEIGHT);
   }, []);
 
   const addSong = (s: Session) =>
@@ -662,6 +666,25 @@ export default function EditorApp() {
           </div>
           <span className="muted">Grid</span>
         </div>
+        <span className="tb-sep" />
+        <button type="button" className="tb" onClick={() => timelineControls.current?.zoomBy(1 / ZOOM_STEP)} disabled={!hasSong} title="Zoom out (or the mouse wheel)">
+          <Icon name="zoomOut" />
+          <span>Zoom out</span>
+        </button>
+        <button type="button" className="tb" onClick={() => timelineControls.current?.zoomBy(ZOOM_STEP)} disabled={!hasSong} title="Zoom in (or the mouse wheel)">
+          <Icon name="zoomIn" />
+          <span>Zoom in</span>
+        </button>
+        <button
+          type="button"
+          className="tb"
+          onClick={() => timelineControls.current?.fitSelection()}
+          disabled={!hasSong || !selection}
+          title={selection ? 'Zoom to the selected time' : 'Zoom to the selected time (drag in the ruler to select time first)'}
+        >
+          <Icon name="fit" />
+          <span>Fit selection</span>
+        </button>
         <span className="tb-hint">
           {!hasSong
             ? ''
@@ -681,6 +704,12 @@ export default function EditorApp() {
             project={project}
             peaks={peaks}
             pixelsPerSecond={zoom}
+            rowHeight={rowHeight}
+            onView={(pps, height) => {
+              setZoom(pps);
+              setRowHeight(height);
+            }}
+            controls={timelineControls}
             position={position}
             follow={playing || gliding !== 0}
             selection={selection}
@@ -693,7 +722,6 @@ export default function EditorApp() {
               setSelection(range);
               setCensorId(null);
             }}
-            onZoom={(factor) => setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)))}
             onSelect={(id) => {
               setSelectedId(id);
               if (!id) setCensorId(null);

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zoom mockup · GPSdance</title>
+<!-- Mockup (2026-12-02): zooming the Editor's timeline. The user's picks from the interview:
+     - Mouse wheel over the waveforms (or the ruler) zooms in time. The playhead stays put on screen
+       (if the playhead is off screen, the middle of the screen stays put instead).
+     - Shift + wheel moves sideways (the browser already does this).
+     - Wheel over the song headers on the left scrolls up/down between songs.
+     - Ctrl + wheel makes all song rows taller or shorter together (110 px up to the screen's height).
+     - A toolbar button zooms to the time selection: the selection fills the width, and the songs
+       that have audio inside it fill the height. Greyed out with no selection.
+     The options below differ only in where the zoom buttons sit. The waveform is fake. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --sel:#ffd166;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing:border-box; } html, body { margin:0; }
+  body { background:var(--bg); color:var(--text); font-size:14px; }
+  button { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:12px; flex-wrap:wrap; }
+  .pick span { color:var(--muted); }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:4px 9px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+
+  .app { margin:12px; border:1px solid var(--line); }
+  .toolbar { display:flex; align-items:center; gap:4px; padding:5px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tb { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:74px; height:54px; border-radius:10px; background:transparent; border:1px solid transparent; font-size:12px; cursor:pointer; white-space:nowrap; }
+  .tb:hover:not(:disabled) { background:var(--panel2); border-color:var(--line); }
+  .tb.dim, .tb:disabled { opacity:.4; cursor:default; }
+  .tb svg { width:22px; height:22px; }
+  .tb-sep { width:1px; height:40px; background:var(--line); margin:0 6px; }
+  .tb-hint { margin-left:12px; color:var(--muted); font-size:12px; }
+
+  .tl { position:relative; overflow:auto; height:460px; overscroll-behavior:contain; }
+  .inner { position:relative; }
+  .rrow { display:flex; position:sticky; top:0; z-index:6; }
+  .row { display:flex; }
+  .corner { position:sticky; left:0; z-index:7; flex:none; width:260px; height:44px; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:6px; padding:0 10px; }
+  .corner .btn { width:28px; height:26px; border-radius:6px; background:var(--panel2); border:1px solid var(--line); cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center; }
+  .corner .btn:disabled { opacity:.4; cursor:default; }
+  .corner .btn svg { width:17px; height:17px; }
+  .corner .muted { color:var(--muted); font-size:12px; }
+  .ruler { position:relative; flex:none; height:44px; background:var(--panel); border-bottom:1px solid var(--line); cursor:text; overflow:hidden; }
+  .rk { position:absolute; top:0; height:16px; border-left:1px solid var(--line); font-size:10px; color:var(--muted); padding-left:3px; white-space:nowrap; pointer-events:none; font-variant-numeric:tabular-nums; }
+  .rk.minor { height:7px; }
+  .selband { position:absolute; top:0; bottom:0; background:rgba(255,209,102,.28); pointer-events:none; }
+  .rowhead { position:sticky; left:0; z-index:4; flex:none; width:260px; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding:7px 8px 7px 10px; display:flex; flex-direction:column; gap:6px; }
+  .name { display:flex; align-items:center; gap:7px; font-weight:600; white-space:nowrap; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--c); flex:none; }
+  .fake { height:18px; border-radius:4px; background:var(--panel2); opacity:.7; }
+  .lane { position:relative; flex:none; background:var(--lane2); border-bottom:1px solid var(--line); }
+  .clip { position:absolute; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, var(--c) 22%, #1c1e23); border:1px solid color-mix(in srgb, var(--c) 70%, #000); overflow:hidden; }
+  .clip-top { height:16px; background:var(--c); color:#111; font-size:11px; font-weight:600; padding:0 6px; white-space:nowrap; }
+  canvas.wave { position:absolute; top:0; pointer-events:none; z-index:1; }
+  .seltint { position:absolute; top:44px; background:rgba(255,209,102,.10); border-left:1px solid var(--sel); border-right:1px solid var(--sel); pointer-events:none; z-index:2; }
+  .ph { position:absolute; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 4px rgba(0,0,0,.7); pointer-events:none; z-index:3; top:0; }
+
+  .transport { display:flex; align-items:center; gap:12px; padding:8px 12px; background:var(--panel); border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .tbtn { width:42px; height:42px; border-radius:50%; background:var(--accent); color:#0b0c0f; border:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .tbtn svg { width:18px; height:18px; }
+  .readout { font-variant-numeric:tabular-nums; }
+
+  .legend { margin:12px; max-width:920px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 16px; font-size:13px; line-height:1.6; }
+  .legend b { color:var(--sel); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <span>Where the zoom buttons go:</span>
+  <button data-opt="A">A · "Fit selection" in the toolbar, − / + stay in the corner</button>
+  <button data-opt="B">B · All zoom buttons in the toolbar</button>
+  <button data-opt="C">C · All in the corner by the ruler</button>
+  <span style="margin-left:14px">Demo:</span>
+  <button data-songs="1">1 song</button>
+  <button data-songs="3">3 songs</button>
+</div>
+
+<div class="app">
+  <div class="toolbar" id="toolbar"></div>
+  <div class="tl" id="tl"></div>
+  <div class="transport" id="transport"></div>
+</div>
+
+<div class="legend">
+  <div><b>Mouse wheel</b> over the waveforms or the ruler: zoom in time. The playhead stays where it is on screen (if it's off screen, the middle stays put).</div>
+  <div><b>Shift + wheel:</b> move sideways in time (the browser already does this).</div>
+  <div><b>Wheel over the song names on the left:</b> scroll up and down between songs (try "3 songs").</div>
+  <div><b>Ctrl + wheel</b> (anywhere): all song rows get taller or shorter together, from today's height up to the height of the screen.</div>
+  <div><b>Fit selection:</b> drag in the ruler to select time, then click it. The selected time fills the width, and the songs that have audio inside it fill the height. Greyed out until there's a selection. Esc clears the selection.</div>
+</div>
+
+<script>
+const HEAD = 260, RULER = 44, MIN_ROW = 110, MIN_PPS = 1, MAX_PPS = 200;
+const SETS = {
+  1: [{ name: 'Warm Up Song', c: '#4f8cff', clips: [[0, 0, 70], [74, 72, 110]] }],
+  3: [
+    { name: 'Warm Up Song', c: '#4f8cff', clips: [[0, 0, 70]] },
+    { name: 'Fast Section', c: '#ff9f43', clips: [[64, 5, 130]] },
+    { name: 'Bow Song', c: '#2ed47a', clips: [[134, 0, 50]] },
+  ],
+};
+// A clip: [start on the timeline, start in the song, end in the song] (seconds).
+const st = { opt: 'A', n: 1, pps: 8, rowH: MIN_ROW, ph: 12, sel: null, playing: false };
+const songs = () => SETS[st.n];
+const clipEnd = ([s, a, b]) => s + b - a;
+const mixEnd = () => Math.max(...songs().flatMap((s) => s.clips.map(clipEnd)));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const tl = document.getElementById('tl');
+const laneW = () => tl.clientWidth - HEAD;
+const visH = () => tl.clientHeight - RULER;
+const maxRow = () => Math.max(MIN_ROW, visH() - 1);
+const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, '0')}`; };
+
+// A fake, steady waveform: beats at 120 BPM plus some texture.
+function amp(songIdx, u) {
+  const b = 0.5, k = u / b, d = (k - Math.round(k)) * b;
+  const swell = 0.55 + 0.35 * Math.sin(u / 9 + songIdx * 2);
+  return clamp(0.12 + 0.08 * Math.sin(u * 41 + songIdx) * Math.sin(u * 7.3) + swell * (0.35 + 0.6 * Math.exp(-Math.abs(d) * 22)) * (0.75 + 0.25 * Math.sin(u * 3.1)), 0, 1);
+}
+
+const ico = {
+  zin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg>',
+  zout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/></svg>',
+  fit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8V4h4M21 8V4h-4M3 16v4h4M21 16v4h-4"/><circle cx="11" cy="11" r="4"/><path d="M14 14l3 3"/></svg>',
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+};
+
+function toolbar() {
+  const tb = (label, svg, act = '', dis = false) => `<button class="tb ${act ? '' : 'dim'}" ${act ? `data-act="${act}"` : ''} ${dis ? 'disabled' : ''} title="${label}">${svg}<span>${label}</span></button>`;
+  const noSel = !st.sel;
+  let h = tb('Add song', ico.box) + tb('Split', ico.box) + tb('Delete', ico.box) + '<div class="tb-sep"></div>' + tb('Fade', ico.box) + tb('Censor', ico.box);
+  if (st.opt === 'A') h += '<div class="tb-sep"></div>' + tb('Fit selection', ico.fit, 'fit', noSel);
+  h += '<div class="tb-sep"></div>' + tb('Snap', ico.box);
+  if (st.opt === 'B') h += '<div class="tb-sep"></div>' + tb('Zoom out', ico.zout, 'zout') + tb('Zoom in', ico.zin, 'zin') + tb('Fit selection', ico.fit, 'fit', noSel);
+  h += `<span class="tb-hint">${st.sel ? 'Click Fit selection to zoom to the selected time.' : 'Drag in the ruler to select time.'}</span>`;
+  document.getElementById('toolbar').innerHTML = h;
+}
+
+function corner() {
+  if (st.opt === 'B') return '';
+  let h = `<button class="btn" data-act="zout" title="Zoom out">${ico.zout}</button><button class="btn" data-act="zin" title="Zoom in">${ico.zin}</button>`;
+  if (st.opt === 'C') h += `<button class="btn" data-act="fit" ${st.sel ? '' : 'disabled'} title="Fit selection: zoom to the selected time">${ico.fit}</button>`;
+  return h + '<span class="muted">Zoom</span>';
+}
+
+function timeline() {
+  const total = Math.max(mixEnd() + 60, laneW() / st.pps), w = Math.ceil(total * st.pps), H = st.rowH;
+  const step = [1, 2, 5, 10, 15, 30, 60, 120].find((s) => s * st.pps >= 70) || 300;
+  let r = '';
+  for (let t = 0; t <= total; t += step / 5) {
+    const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+    r += `<div class="rk ${major ? '' : 'minor'}" style="left:${t * st.pps}px">${major ? fmt(t).replace(/\.0$/, '') : ''}</div>`;
+  }
+  if (st.sel) r += `<div class="selband" style="left:${st.sel[0] * st.pps}px;width:${(st.sel[1] - st.sel[0]) * st.pps}px"></div>`;
+  let rows = '';
+  songs().forEach((s, i) => {
+    const clips = s.clips.map((c) => `<div class="clip" style="left:${c[0] * st.pps}px;width:${(clipEnd(c) - c[0]) * st.pps}px"><div class="clip-top">${s.name}</div></div>`).join('');
+    rows += `<div class="row" style="--c:${s.c}"><div class="rowhead" style="height:${H + 1}px"><div class="name"><span class="dot"></span>${s.name}</div><div class="fake"></div><div class="fake"></div><div class="fake" style="width:60%"></div></div>` +
+      `<div class="lane" style="width:${w}px;height:${H + 1}px">${clips}<canvas class="wave" data-i="${i}"></canvas></div></div>`;
+  });
+  const rowsH = songs().length * (H + 1);
+  const tint = st.sel ? `<div class="seltint" style="left:${HEAD + st.sel[0] * st.pps}px;width:${(st.sel[1] - st.sel[0]) * st.pps}px;height:${rowsH}px"></div>` : '';
+  tl.innerHTML = `<div class="inner" style="width:${HEAD + w}px"><div class="rrow"><div class="corner">${corner()}</div><div class="ruler" id="ruler" style="width:${w}px">${r}<div class="ph" id="rph" style="height:44px"></div></div></div>${rows}${tint}<div class="ph" id="lph" style="top:${RULER}px;height:${rowsH}px"></div></div>`;
+  placePlayhead();
+  drawWaves();
+}
+
+// Each row's waveform is one canvas the width of the screen, redrawn as the view moves.
+function drawWaves() {
+  const sl = tl.scrollLeft, W = laneW(), H = st.rowH, dpr = window.devicePixelRatio || 1;
+  document.querySelectorAll('canvas.wave').forEach((cv) => {
+    const s = songs()[cv.dataset.i];
+    cv.style.left = sl + 'px'; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    cv.width = Math.ceil(W * dpr); cv.height = Math.ceil(H * dpr);
+    const g = cv.getContext('2d'); g.scale(dpr, dpr); g.fillStyle = s.c; g.globalAlpha = 0.85;
+    const top = 4 + 1 + 16, bot = H - 4 - 1, mid = (top + bot) / 2, half = (bot - top) / 2 - 1;
+    for (let x = 0; x < W; x++) {
+      const t = (sl + x) / st.pps, c = s.clips.find((k) => t >= k[0] && t < clipEnd(k));
+      if (!c) continue;
+      const u = c[1] + t - c[0], a = amp(+cv.dataset.i, u), h = Math.max(0.5, a * half);
+      g.fillRect(x, mid - h, 1, h * 2);
+    }
+  });
+}
+
+function placePlayhead() {
+  for (const [id, off] of [['rph', 0], ['lph', HEAD]]) { const el = document.getElementById(id); if (el) el.style.left = off + st.ph * st.pps + 'px'; }
+  document.getElementById('readout').textContent = `Playhead ${fmt(st.ph)} · zoom ${st.pps.toFixed(1)} px per second · rows ${Math.round(st.rowH)} px tall`;
+}
+
+function transport() {
+  document.getElementById('transport').innerHTML = `<button class="tbtn" id="play" title="Play / Stop (Space)">${st.playing ? ico.stop : ico.play}</button><span class="readout" id="readout"></span>`;
+  document.getElementById('play').onclick = togglePlay;
+}
+
+function render() {
+  document.querySelectorAll('[data-opt]').forEach((b) => b.classList.toggle('on', b.dataset.opt === st.opt));
+  document.querySelectorAll('[data-songs]').forEach((b) => b.classList.toggle('on', +b.dataset.songs === st.n));
+  toolbar(); timeline();
+}
+
+/* ---- zooming ---- */
+function zoomTime(factor) {
+  const W = laneW(), x = st.ph * st.pps - tl.scrollLeft;
+  const keep = x >= 0 && x <= W ? x : W / 2;               // the playhead, or the middle if it's off screen
+  const t = (tl.scrollLeft + keep) / st.pps;
+  st.pps = clamp(st.pps * factor, MIN_PPS, MAX_PPS);
+  timeline();
+  tl.scrollLeft = t * st.pps - keep;
+  drawWaves();
+}
+function zoomRows(factor, mouseY) {
+  const y = clamp(mouseY - RULER, 0, visH()), content = tl.scrollTop + y, old = st.rowH + 1;
+  st.rowH = clamp(st.rowH * factor, MIN_ROW, maxRow());
+  timeline();
+  tl.scrollTop = (content * (st.rowH + 1)) / old - y;      // the spot under the mouse stays put
+}
+function fitSelection() {
+  if (!st.sel) return;
+  const [a, b] = st.sel, W = laneW();
+  st.pps = clamp((W * 0.94) / (b - a), MIN_PPS, MAX_PPS);
+  const inSel = songs().map((s, i) => (s.clips.some((c) => c[0] < b && clipEnd(c) > a) ? i : -1)).filter((i) => i >= 0);
+  const n = Math.max(1, inSel.length);
+  st.rowH = clamp(visH() / n - 1, MIN_ROW, maxRow());
+  timeline();
+  tl.scrollLeft = a * st.pps - W * 0.03;
+  tl.scrollTop = (inSel[0] ?? 0) * (st.rowH + 1);
+  drawWaves();
+}
+
+tl.addEventListener('wheel', (e) => {
+  const factor = Math.pow(1.0018, -e.deltaY * (e.deltaMode === 1 ? 33 : 1));
+  if (e.ctrlKey) { e.preventDefault(); zoomRows(factor, e.clientY - tl.getBoundingClientRect().top); return; }
+  if (e.shiftKey) return;                                    // the browser moves sideways
+  if (e.target.closest('.rowhead')) return;                  // over the song names: scroll up/down
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;       // a trackpad swiping sideways
+  e.preventDefault(); zoomTime(factor);
+}, { passive: false });
+tl.addEventListener('scroll', drawWaves);
+
+/* ---- clicks: buttons, ruler (click = playhead, drag = select), lanes (click = playhead) ---- */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  const a = b.dataset.act;
+  if (a === 'zin') zoomTime(1.5); else if (a === 'zout') zoomTime(1 / 1.5); else if (a === 'fit') fitSelection();
+});
+document.querySelectorAll('[data-opt]').forEach((b) => b.onclick = () => { st.opt = b.dataset.opt; render(); });
+document.querySelectorAll('[data-songs]').forEach((b) => b.onclick = () => { st.n = +b.dataset.songs; st.sel = null; st.rowH = MIN_ROW; render(); });
+
+tl.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  const ruler = e.target.closest('#ruler'), lane = e.target.closest('.lane');
+  if (!ruler && !lane) return;
+  const left = () => tl.getBoundingClientRect().left + HEAD - tl.scrollLeft;
+  const tAt = (ev) => Math.max(0, (ev.clientX - left()) / st.pps);
+  const t0 = tAt(e), x0 = e.clientX;
+  if (lane) { st.ph = t0; placePlayhead(); return; }
+  let moved = false;
+  const move = (ev) => {
+    if (!moved && Math.abs(ev.clientX - x0) < 3) return;
+    moved = true; const t = tAt(ev); st.sel = [Math.min(t0, t), Math.max(t0, t)];
+    const sl = tl.scrollLeft, sT = tl.scrollTop; timeline(); tl.scrollLeft = sl; tl.scrollTop = sT;
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+    if (!moved) { st.ph = t0; placePlayhead(); } else { if (st.sel[1] - st.sel[0] < 0.05) st.sel = null; toolbar(); const sl = tl.scrollLeft; timeline(); tl.scrollLeft = sl; }
+  };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+});
+
+/* ---- fake playback (the playhead moves; the view pages along) ---- */
+let timer = null, last = 0;
+function togglePlay() {
+  st.playing = !st.playing; transport(); placePlayhead();
+  if (!st.playing) { clearInterval(timer); return; }
+  last = performance.now();
+  timer = setInterval(() => {
+    const now = performance.now(); st.ph += (now - last) / 1000; last = now;
+    const x = st.ph * st.pps;
+    if (x > tl.scrollLeft + laneW() - 40) tl.scrollLeft = Math.max(0, x - 40);
+    placePlayhead();
+  }, 30);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.key === 'Escape' && st.sel) { st.sel = null; const sl = tl.scrollLeft; render(); tl.scrollLeft = sl; }
+});
+window.addEventListener('resize', () => { st.rowH = clamp(st.rowH, MIN_ROW, maxRow()); timeline(); });
+
+transport(); render();
+</script>
+</body>
+</html>

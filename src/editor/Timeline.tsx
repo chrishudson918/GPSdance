@@ -11,19 +11,23 @@
 // The project's grid (piece 4): measure numbers in the ruler under the time, and grid lines across
 // the rows behind the pieces. With Snap on, clicking or selecting time lands on a grid line (the
 // Editor snaps the drags of pieces).
+// Zoom (2026-12-02): the mouse wheel over the waveforms or the ruler zooms in time around the
+// playhead; Ctrl + wheel makes all rows taller or shorter; Shift + wheel moves sideways (the
+// browser does that); the wheel over the song headers scrolls up and down. The math is in zoom.ts.
 
-import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import type { TimeRange } from '../audio/loop';
 import { peakBetween, type Peaks } from '../audio/peaks';
 import { BEATS_PER_MEASURE, beatLength, gridDensity, type GridSize } from '../project/grid';
 import { clipLength, mixLength, volumeGain, type Censor, type Clip, type Project, type Song } from '../project/project';
 import { formatTime, rulerStep } from './format';
 import SongHead, { type BpmStatus, type SongEdits } from './SongHead';
+import { fitSelection, wheelFactor, zoomRows, zoomTime } from './zoom';
 
 /** 260 px since the meter and Mute / Solo came in (was 220), so the sliders aren't squeezed. */
 export const HEAD_WIDTH = 260;
-/** 110 px since piece 4 (was 84), so the header's fourth line, the BPM chip, fits. */
-const ROW_HEIGHT = 110;
+/** The ruler's height (editor.css, .ruler-row). */
+const RULER_HEIGHT = 44;
 const CLIP_TOP = 18; // the colored name bar on each clip
 /** Canvases are drawn in tiles no wider than this (browsers limit a canvas's size). */
 const TILE_WIDTH = 2048;
@@ -37,6 +41,14 @@ const FADE_LINE = 5;
 /** Bright song colors on the dark background (option A). */
 export const SONG_COLORS = ['#4f8cff', '#ff9f43', '#2ed47a', '#c86bfa', '#ff5e7e', '#22c7d6'];
 
+/** What the toolbar's zoom buttons call (Timeline fills it in). */
+export interface TimelineControls {
+  /** Zoom in time by this much, around the playhead. */
+  zoomBy: (factor: number) => void;
+  /** The time selection fills the width; the songs with audio in it fill the height. */
+  fitSelection: () => void;
+}
+
 /** What part of a clip is being dragged. */
 export type DragKind = 'move' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut' | 'censorStart' | 'censorEnd';
 
@@ -45,6 +57,12 @@ interface Props {
   peaks: Map<string, Peaks>;
   /** Zoom: pixels per second of the mix. */
   pixelsPerSecond: number;
+  /** Height of every song row, in pixels (110 normally; Ctrl + wheel and Fit selection change it). */
+  rowHeight: number;
+  /** A new zoom or row height (the Editor keeps them). */
+  onView: (pixelsPerSecond: number, rowHeight: number) => void;
+  /** Filled in with the zoom buttons' actions. */
+  controls: RefObject<TimelineControls | null>;
   position: number;
   /** Keep the playhead in view (while playing or rewinding / fast forwarding). */
   follow: boolean;
@@ -57,7 +75,6 @@ interface Props {
   onPickCensor: (censorId: string | null) => void;
   /** A time selection being dragged in the ruler; `done` once the mouse is let go. */
   onSelectTime: (range: TimeRange, done: boolean) => void;
-  onZoom: (factor: number) => void;
   onSelect: (clipId: string | null) => void;
   onDragStart: () => void;
   /** `by` = seconds the mouse has moved since the drag began (not since the last call). */
@@ -79,8 +96,10 @@ interface Props {
 }
 
 export default function Timeline(props: Props) {
-  const { project, peaks, pixelsPerSecond: pps, position, follow, selection, selectedId, onSeek, onZoom, onSelect } = props;
+  const { project, peaks, pixelsPerSecond: pps, rowHeight, position, follow, selection, selectedId, onSeek, onSelect } = props;
   const scroller = useRef<HTMLDivElement>(null);
+  /** Where to scroll once a new zoom or row height has been drawn. */
+  const pendingScroll = useRef<{ left?: number; top?: number } | null>(null);
   /** Heard, like REAPER: with any song soloed only soloed songs are; otherwise every song not muted. */
   const isHeard = (songId: string) => (props.soloed.size > 0 ? props.soloed.has(songId) : !props.muted.has(songId));
   /** A press in the ruler: a click moves the playhead, a drag selects time. */
@@ -99,6 +118,90 @@ export default function Timeline(props: Props) {
     const visible = el.clientWidth - HEAD_WIDTH;
     if (x > el.scrollLeft + visible - 40 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 40);
   }, [position, follow, pps]);
+
+  /** Change the zoom and/or row height, then scroll to `left` / `top` once they're drawn. */
+  function setView(next: { pps?: number; rowHeight?: number; left?: number; top?: number }) {
+    const el = scroller.current;
+    if (!el) return;
+    const nextPps = next.pps ?? pps;
+    const nextRow = next.rowHeight ?? rowHeight;
+    if (nextPps === pps && nextRow === rowHeight) {
+      if (next.left !== undefined) el.scrollLeft = next.left;
+      if (next.top !== undefined) el.scrollTop = next.top;
+      return;
+    }
+    pendingScroll.current = { left: next.left, top: next.top };
+    props.onView(nextPps, nextRow);
+  }
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const scroll = pendingScroll.current;
+    pendingScroll.current = null;
+    if (!el || !scroll) return;
+    if (scroll.left !== undefined) el.scrollLeft = scroll.left;
+    if (scroll.top !== undefined) el.scrollTop = scroll.top;
+  }, [pps, rowHeight]);
+
+  /** The waveform area's size on screen (not the song headers or the ruler). */
+  const viewSize = (el: HTMLDivElement) => ({ width: el.clientWidth - HEAD_WIDTH, height: el.clientHeight - RULER_HEIGHT });
+
+  function zoomBy(factor: number) {
+    const el = scroller.current;
+    if (!el) return;
+    const next = zoomTime({ pps, scrollLeft: el.scrollLeft, width: viewSize(el).width }, factor, position);
+    setView({ pps: next.pps, left: next.scrollLeft });
+  }
+
+  function fitToSelection() {
+    const el = scroller.current;
+    if (!el || !selection) return;
+    const rowsIn = project.songs.flatMap((song, i) =>
+      project.clips.some(
+        (c) => c.songId === song.id && c.start < selection.end && c.start + clipLength(c, song.speed) > selection.start,
+      )
+        ? [i]
+        : [],
+    );
+    const { width, height } = viewSize(el);
+    const fit = fitSelection(selection, rowsIn, width, height);
+    setView({ pps: fit.pps, rowHeight: fit.rowHeight, left: fit.scrollLeft, top: fit.scrollTop });
+  }
+
+  // The toolbar's buttons and the wheel use the latest of these (they change every render).
+  const actions = useRef({ zoomBy, fitToSelection, setView, rowHeight });
+  actions.current = { zoomBy, fitToSelection, setView, rowHeight };
+  useEffect(() => {
+    props.controls.current = {
+      zoomBy: (factor) => actions.current.zoomBy(factor),
+      fitSelection: () => actions.current.fitToSelection(),
+    };
+  }, [props.controls]);
+
+  // The mouse wheel. A native listener, since React's wheel events can't stop the page from scrolling.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      const factor = wheelFactor(event.deltaY, event.deltaMode);
+      if (event.ctrlKey) {
+        // All rows taller or shorter (and not the browser's page zoom).
+        event.preventDefault();
+        const { height } = viewSize(el);
+        const mouseY = event.clientY - el.getBoundingClientRect().top - RULER_HEIGHT;
+        const next = zoomRows(actions.current.rowHeight, factor, el.scrollTop, mouseY, height);
+        actions.current.setView({ rowHeight: next.rowHeight, top: next.scrollTop });
+        return;
+      }
+      if (event.shiftKey) return; // the browser moves sideways
+      if (event.target instanceof Element && event.target.closest('.rowhead, .corner')) return; // scroll up/down
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return; // a trackpad swiping sideways
+      event.preventDefault();
+      actions.current.zoomBy(factor);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   const timeAt = (event: PointerEvent<HTMLElement>) =>
     props.snap(Math.max(0, (event.clientX - event.currentTarget.getBoundingClientRect().left) / pps));
@@ -137,15 +240,7 @@ export default function Timeline(props: Props) {
     <div className="tl-scroll" ref={scroller}>
       <div className="tl-inner" style={{ width: HEAD_WIDTH + width }}>
         <div className="ruler-row">
-          <div className="corner" style={{ width: HEAD_WIDTH }}>
-            <button type="button" className="btn" onClick={() => onZoom(1 / 1.5)} title="Zoom out">
-              −
-            </button>
-            <button type="button" className="btn" onClick={() => onZoom(1.5)} title="Zoom in">
-              +
-            </button>
-            <span className="muted small">Zoom</span>
-          </div>
+          <div className="corner" style={{ width: HEAD_WIDTH }} />
           <div
             className="ruler"
             style={{ width }}
@@ -165,7 +260,7 @@ export default function Timeline(props: Props) {
         </div>
 
         {project.songs.map((song, i) => (
-          <div className={isHeard(song.id) ? 'row' : 'row silent'} key={song.id} style={{ height: ROW_HEIGHT }}>
+          <div className={isHeard(song.id) ? 'row' : 'row silent'} key={song.id} style={{ height: rowHeight }}>
             <SongHead
               song={song}
               color={SONG_COLORS[i % SONG_COLORS.length]}
@@ -209,13 +304,13 @@ export default function Timeline(props: Props) {
             style={{
               left: HEAD_WIDTH + selection.start * pps,
               width: (selection.end - selection.start) * pps,
-              height: project.songs.length * (ROW_HEIGHT + 1),
+              height: project.songs.length * (rowHeight + 1),
             }}
           />
         )}
         <div
           className="ph-line"
-          style={{ left: HEAD_WIDTH + position * pps, height: project.songs.length * (ROW_HEIGHT + 1) }}
+          style={{ left: HEAD_WIDTH + position * pps, height: project.songs.length * (rowHeight + 1) }}
         />
       </div>
     </div>
@@ -287,7 +382,7 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
   const [hover, setHover] = useState<DragKind>('move');
   const speed = song.speed;
   const width = Math.max(4, clipLength(clip, speed) * pps);
-  const height = ROW_HEIGHT - 8 - 2 - CLIP_TOP;
+  const height = timeline.rowHeight - 8 - 2 - CLIP_TOP;
   const fadeIn = clip.fadeIn * pps;
   const fadeOut = clip.fadeOut * pps;
   /** Song seconds → pixels from the clip's left edge (a timeline second plays `speed` song seconds). */
