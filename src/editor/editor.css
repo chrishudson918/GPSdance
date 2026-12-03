@@ -13,6 +13,7 @@
   --lane2: #202227;
   --error: #ff8a8a;
   --sel: #ffd166;
+  --cen: #ff5e7e;
   --live: #2ed47a;
   font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
 }
@@ -99,6 +100,15 @@ button, input { font: inherit; color: inherit; }
 .fade-line { position: absolute; top: 18px; bottom: 0; width: 1px; margin-left: -1px; background: rgba(255, 255, 255, .45); pointer-events: none; z-index: 3; }
 .clip.sel .fade-line { background: rgba(255, 255, 255, .7); }
 .clip[data-zone='fadeIn'] .fade-line.in, .clip[data-zone='fadeOut'] .fade-line.out { background: #fff; width: 2px; }
+
+/* A censored stretch (look 1, picked 2026-12-03): the name strip turns red, red stripes over the
+   (red, backward-drawn) waveform. Picked: a white outline with white edges to drag. */
+.censor { position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: 2;
+  border-left: 2px solid var(--cen); border-right: 2px solid var(--cen);
+  background: linear-gradient(var(--cen), var(--cen)) top / 100% 18px no-repeat,
+    repeating-linear-gradient(135deg, rgba(255, 94, 126, .38) 0 6px, rgba(255, 94, 126, .14) 6px 12px); }
+.censor.picked { border-color: #fff; border-width: 0 3px; box-shadow: 0 0 0 1px #fff inset; }
+.clip[data-zone='censorStart'], .clip[data-zone='censorEnd'] { cursor: ew-resize; }
 
 /* ---- Transport bar (under the timeline): REAPER-like buttons, the clock as its own display ---- */
 .transport { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); min-width: 0; }

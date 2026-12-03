@@ -2,6 +2,7 @@
 // Piece 1: sign in with Google, pick a song from Drive, see its waveform, play it, move the playhead.
 // Piece 2: pick a clip; trim, move, split, delete; fades; unlimited undo/redo.
 // After piece 2 (2026-12-02): the transport bar, time selection + loop, REAPER-style fade handles.
+// Censor (2026-12-03): select time, click Censor (C) and that stretch plays backward.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { glideSpeed, type TimeRange } from '../audio/loop';
@@ -9,12 +10,15 @@ import { computePeaks, type Peaks } from '../audio/peaks';
 import { decodeSong, Playback } from '../audio/playback';
 import { downloadFile, DriveError, loadGoogle, pickFile, signIn, signOut, type Session } from '../google/google';
 import {
+  censorSelection,
   clipAt,
   deleteClip,
   emptyProject,
   findClip,
   mixLength,
   moveClip,
+  removeCensor,
+  resizeCensor,
   setFades,
   splitClip,
   trimEnd,
@@ -47,10 +51,13 @@ function errorText(err: unknown): string {
 }
 
 /** A drag turned into an edit, measured from the project as it was when the drag began. */
-function applyDrag(before: Project, kind: DragKind, clipId: string, by: number): Project {
+function applyDrag(before: Project, kind: DragKind, clipId: string, by: number, censorId: string | null): Project {
   const clip = findClip(before, clipId);
   if (!clip) return before;
   switch (kind) {
+    case 'censorStart':
+    case 'censorEnd':
+      return censorId ? resizeCensor(before, clip.songId, censorId, kind === 'censorStart' ? 'start' : 'end', by) : before;
     case 'move':
       return moveClip(before, clipId, by);
     case 'trimStart':
@@ -74,6 +81,8 @@ export default function EditorApp() {
   const [history, setHistory] = useState(() => startHistory(emptyProject()));
   const [songs, setSongs] = useState<Map<string, LoadedSong>>(new Map());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The picked censored stretch (clicked on the timeline), if any. */
+  const [censorId, setCensorId] = useState<string | null>(null);
   const [fading, setFading] = useState<Clip | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -99,6 +108,14 @@ export default function EditorApp() {
   const projectRef = useRef(project);
   projectRef.current = project;
   const selected = selectedId ? (findClip(project, selectedId) ?? null) : null;
+  // The picked censor and its song (gone after an undo took it away).
+  const pickedCensor = (() => {
+    for (const song of project.songs) {
+      const censor = song.censors.find((c) => c.id === censorId);
+      if (censor) return { song, censor };
+    }
+    return null;
+  })();
 
   useEffect(() => {
     loadGoogle().then(
@@ -321,14 +338,41 @@ export default function EditorApp() {
     setSelectedId(result.secondId);
   }, [selected, project, position]);
 
+  /** Censor: the time selection plays backward; with a censored stretch picked, it's removed. */
+  const censor = useCallback(() => {
+    if (pickedCensor) {
+      edit((p) => removeCensor(p, pickedCensor.song.id, pickedCensor.censor.id));
+      setCensorId(null);
+      return;
+    }
+    if (!selection) {
+      setToast('Drag in the ruler over the word first, then click Censor.');
+      return;
+    }
+    // The picked piece if the selection covers it; otherwise every piece under the selection.
+    const next =
+      (selected && censorSelection(project, selection.start, selection.end, selected.id)) ??
+      censorSelection(project, selection.start, selection.end, null);
+    if (!next) {
+      setToast('The selected time has no song under it.');
+      return;
+    }
+    setHistory((h) => record(h, next));
+    setSelection(null);
+  }, [pickedCensor, selection, selected, project, edit]);
+
   const remove = useCallback(() => {
+    if (pickedCensor) {
+      censor();
+      return;
+    }
     if (!selected) {
       setToast('Click a song to pick it first.');
       return;
     }
     edit((p) => deleteClip(p, selected.id));
     setSelectedId(null);
-  }, [selected, edit]);
+  }, [selected, edit, pickedCensor, censor]);
 
   const openFades = useCallback(() => {
     if (!selected) {
@@ -343,8 +387,9 @@ export default function EditorApp() {
   const undoEdit = useCallback(() => setHistory((h) => keepTitle(undo(h), h)), []);
   const redoEdit = useCallback(() => setHistory((h) => keepTitle(redo(h), h)), []);
 
-  // Keys: Space = play/stop, W = back to start, S = split, Esc = clear the time selection,
-  // Delete = delete, Ctrl+Z = undo, Ctrl+Y or Ctrl+Shift+Z = redo.
+  // Keys: Space = play/stop, W = back to start, S = split, C = censor, L = loop on/off, Esc = clear the time
+  // selection, ← / → held = rewind / fast forward, Delete = delete, Ctrl+Z = undo,
+  // Ctrl+Y or Ctrl+Shift+Z = redo.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
@@ -363,20 +408,38 @@ export default function EditorApp() {
       } else if (ctrl && (key === 'y' || (key === 'z' && event.shiftKey))) {
         event.preventDefault();
         redoEdit();
-      } else if (!ctrl && (event.key === 'Delete' || event.key === 'Backspace') && selected) {
+      } else if (!ctrl && (event.key === 'Delete' || event.key === 'Backspace') && (selected || pickedCensor)) {
         event.preventDefault();
         remove();
       } else if (!ctrl && !event.altKey && key === 'w' && hasSong) {
         seek(0);
       } else if (!ctrl && !event.altKey && key === 's' && hasSong) {
         split();
+      } else if (!ctrl && !event.altKey && key === 'c' && hasSong) {
+        censor();
+      } else if (!ctrl && !event.altKey && key === 'l' && hasSong) {
+        setLoop((on) => !on);
+      } else if (!ctrl && !event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && hasSong) {
+        // Held keys repeat; startGlide ignores the repeats while a glide is already going.
+        event.preventDefault(); // not a sideways scroll of the timeline
+        startGlide(event.key === 'ArrowLeft' ? -1 : 1);
       } else if (event.key === 'Escape') {
         setSelection(null);
       }
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') endGlide();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlay, undoEdit, redoEdit, remove, selected, fading, seek, split, hasSong]);
+    window.addEventListener('keyup', onKeyUp);
+    // Switching away while a key is held never sends its key-up.
+    window.addEventListener('blur', endGlide);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', endGlide);
+    };
+  }, [togglePlay, undoEdit, redoEdit, remove, selected, pickedCensor, fading, seek, split, censor, hasSong, startGlide, endGlide]);
 
   const peaks = new Map([...songs].map(([id, s]) => [id, s.peaks]));
   const songName = (clip: Clip) => project.songs.find((s) => s.id === clip.songId)?.name ?? '';
@@ -442,10 +505,24 @@ export default function EditorApp() {
           <Icon name="fade" />
           <span>Fade</span>
         </button>
+        <button
+          type="button"
+          className={selection || pickedCensor ? 'tb' : 'tb dim'}
+          onClick={censor}
+          disabled={!hasSong}
+          title={pickedCensor ? 'Remove this censor (C or Delete)' : 'Play the selected time backward, to hide a word (C)'}
+        >
+          <Icon name="censor" />
+          <span>{pickedCensor ? 'Remove censor' : 'Censor'}</span>
+        </button>
         <span className="tb-hint">
           {!hasSong
             ? ''
-            : selected
+            : pickedCensor
+              ? 'This stretch plays backward. Drag its white edges to adjust it; Delete removes it.'
+              : selection
+                ? 'Click Censor (C) to play the selected time backward, or Loop (L) to repeat it.'
+                : selected
               ? `${songName(selected)} is picked. Drag its sides to trim; drag a top corner (or a fade's white line) to fade.`
               : 'Click a song to pick it. Drag in the ruler to select time.'}
         </span>
@@ -461,19 +538,25 @@ export default function EditorApp() {
             follow={playing || gliding !== 0}
             selection={selection}
             selectedId={selected?.id ?? null}
+            censorId={pickedCensor?.censor.id ?? null}
             onSeek={seek}
+            onPickCensor={setCensorId}
             onSelectTime={(range, done) => {
               selecting.current = !done;
               setSelection(range);
+              setCensorId(null);
             }}
             onZoom={(factor) => setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)))}
-            onSelect={setSelectedId}
+            onSelect={(id) => {
+              setSelectedId(id);
+              if (!id) setCensorId(null);
+            }}
             onDragStart={() => {
               dragBefore.current = projectRef.current;
             }}
-            onDrag={(kind, clipId, by) => {
+            onDrag={(kind, clipId, by, dragCensorId) => {
               const before = dragBefore.current;
-              if (before) setHistory((h) => preview(h, applyDrag(before, kind, clipId, by)));
+              if (before) setHistory((h) => preview(h, applyDrag(before, kind, clipId, by, dragCensorId)));
             }}
             onDragEnd={() => {
               const before = dragBefore.current;

@@ -6,11 +6,13 @@
 // REAPER (decided 2026-12-02): drag a top corner inward to make a fade, drag a fade's faint white
 // line to change its length, drag a side to trim, drag anywhere else (fades included) to move.
 // The pointer shows which one a drag will do. The Editor turns drags into edits (EditorApp.tsx).
+// Censored stretches (played backward) show red stripes and a red name strip; click one to pick
+// it, then drag its white edges to adjust it.
 
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { TimeRange } from '../audio/loop';
 import { peakBetween, type Peaks } from '../audio/peaks';
-import { clipLength, mixLength, type Clip, type Project, type Song } from '../project/project';
+import { clipLength, mixLength, type Censor, type Clip, type Project, type Song } from '../project/project';
 import { formatTime, rulerStep } from './format';
 
 export const HEAD_WIDTH = 220;
@@ -29,7 +31,7 @@ const FADE_LINE = 5;
 export const SONG_COLORS = ['#4f8cff', '#ff9f43', '#2ed47a', '#c86bfa', '#ff5e7e', '#22c7d6'];
 
 /** What part of a clip is being dragged. */
-export type DragKind = 'move' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut';
+export type DragKind = 'move' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut' | 'censorStart' | 'censorEnd';
 
 interface Props {
   project: Project;
@@ -42,14 +44,17 @@ interface Props {
   /** The time selection, if any. */
   selection: TimeRange | null;
   selectedId: string | null;
+  /** The picked censored stretch, if any. */
+  censorId: string | null;
   onSeek: (seconds: number) => void;
+  onPickCensor: (censorId: string | null) => void;
   /** A time selection being dragged in the ruler; `done` once the mouse is let go. */
   onSelectTime: (range: TimeRange, done: boolean) => void;
   onZoom: (factor: number) => void;
   onSelect: (clipId: string | null) => void;
   onDragStart: () => void;
   /** `by` = seconds the mouse has moved since the drag began (not since the last call). */
-  onDrag: (kind: DragKind, clipId: string, by: number) => void;
+  onDrag: (kind: DragKind, clipId: string, by: number, censorId: string | null) => void;
   onDragEnd: () => void;
 }
 
@@ -217,13 +222,19 @@ interface ClipProps {
 }
 
 function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipProps) {
-  const drag = useRef<{ kind: DragKind; x0: number; moved: boolean } | null>(null);
+  const drag = useRef<{ kind: DragKind; x0: number; moved: boolean; censorId: string | null } | null>(null);
   /** What a drag from under the pointer would do (sets the pointer's look). */
   const [hover, setHover] = useState<DragKind>('move');
   const width = Math.max(4, clipLength(clip) * pps);
   const height = ROW_HEIGHT - 8 - 2 - CLIP_TOP;
   const fadeIn = clip.fadeIn * pps;
   const fadeOut = clip.fadeOut * pps;
+
+  // The censored stretches seen in this clip, in pixels from its left edge.
+  const shown = song.censors
+    .filter((c) => c.end > clip.srcIn && c.start < clip.srcOut)
+    .map((c) => ({ censor: c, x1: (Math.max(c.start, clip.srcIn) - clip.srcIn) * pps, x2: (Math.min(c.end, clip.srcOut) - clip.srcIn) * pps }));
+  const picked = shown.find((c) => c.censor.id === timeline.censorId);
 
   /** Which part of the clip is under the pointer. */
   function zone(event: PointerEvent<HTMLDivElement>): DragKind {
@@ -235,6 +246,9 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
     if (y < CLIP_TOP + 2 && x > w - Math.min(CORNER, w / 2)) return 'fadeOut';
     if (x < SIDE) return 'trimStart';
     if (x > w - SIDE) return 'trimEnd';
+    // A picked censor's edges (only where the edge is the censor's own, not the clip's cut).
+    if (picked && picked.censor.start >= clip.srcIn && Math.abs(x - picked.x1) <= FADE_LINE) return 'censorStart';
+    if (picked && picked.censor.end <= clip.srcOut && Math.abs(x - picked.x2) <= FADE_LINE) return 'censorEnd';
     if (fadeIn > 0 && Math.abs(x - fadeIn) <= FADE_LINE) return 'fadeIn';
     if (fadeOut > 0 && Math.abs(x - (w - fadeOut)) <= FADE_LINE) return 'fadeOut';
     return 'move';
@@ -245,9 +259,13 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
     event.stopPropagation(); // not a click on the empty row
     const kind = zone(event);
     setHover(kind);
-    drag.current = { kind, x0: event.clientX, moved: false };
+    const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+    const under = shown.find((c) => x >= c.x1 && x <= c.x2)?.censor.id ?? null;
+    const censorId = kind === 'censorStart' || kind === 'censorEnd' ? (picked?.censor.id ?? null) : under;
+    drag.current = { kind, x0: event.clientX, moved: false, censorId };
     event.currentTarget.setPointerCapture(event.pointerId);
     timeline.onSelect(clip.id);
+    timeline.onPickCensor(censorId);
     timeline.onDragStart();
   }
 
@@ -261,7 +279,7 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
     const dx = event.clientX - d.x0;
     if (!d.moved && Math.abs(dx) < DRAG_START) return;
     d.moved = true;
-    timeline.onDrag(d.kind, clip.id, dx / pps);
+    timeline.onDrag(d.kind, clip.id, dx / pps, d.censorId);
   }
 
   function up(event: PointerEvent<HTMLDivElement>) {
@@ -290,7 +308,10 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
       <div className="clip-top">
         <span>{song.name}</span>
       </div>
-      <Waveform peaks={peaks} width={width} height={height} srcIn={clip.srcIn} pps={pps} color={color} />
+      <Waveform peaks={peaks} width={width} height={height} srcIn={clip.srcIn} pps={pps} color={color} censors={song.censors} />
+      {shown.map(({ censor, x1, x2 }) => (
+        <div key={censor.id} className={censor === picked?.censor ? 'censor picked' : 'censor'} style={{ left: x1, width: Math.max(2, x2 - x1) }} />
+      ))}
       <svg className="clip-fades" width={width} height={height}>
         {fadeIn > 0 && (
           <>
@@ -321,14 +342,28 @@ interface WaveProps {
   srcIn: number;
   pps: number;
   color: string;
+  censors: Censor[];
 }
 
+/** The censor color (red), also in editor.css. */
+const CENSOR_COLOR = '#ff5e7e';
+
 /** A clip's waveform, in tiles (only redrawn when the clip's part of the song or the zoom changes). */
-const Waveform = memo(function Waveform({ peaks, width, height, srcIn, pps, color }: WaveProps) {
+const Waveform = memo(function Waveform({ peaks, width, height, srcIn, pps, color, censors }: WaveProps) {
   const tiles = [];
   for (let x = 0; x < width; x += TILE_WIDTH) {
     tiles.push(
-      <WaveTile key={x} peaks={peaks} from={x} width={Math.min(TILE_WIDTH, width - x)} height={height} srcIn={srcIn} pps={pps} color={color} />,
+      <WaveTile
+        key={x}
+        peaks={peaks}
+        from={x}
+        width={Math.min(TILE_WIDTH, width - x)}
+        height={height}
+        srcIn={srcIn}
+        pps={pps}
+        color={color}
+        censors={censors}
+      />,
     );
   }
   return <div className="clip-wave">{tiles}</div>;
@@ -343,10 +378,14 @@ interface TileProps {
   srcIn: number;
   pps: number;
   color: string;
+  censors: Censor[];
 }
 
-/** One piece of a clip's waveform: a bar per pixel column, mirrored around the middle. */
-function WaveTile({ peaks, from, width, height, srcIn, pps, color }: TileProps) {
+/**
+ * One piece of a clip's waveform: a bar per pixel column, mirrored around the middle.
+ * Inside a censored stretch the waveform is drawn backward, in red (it plays backward).
+ */
+function WaveTile({ peaks, from, width, height, srcIn, pps, color, censors }: TileProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -358,16 +397,18 @@ function WaveTile({ peaks, from, width, height, srcIn, pps, color }: TileProps) 
     const g = el.getContext('2d');
     if (!g) return;
     g.scale(scale, scale);
-    g.fillStyle = color;
     g.globalAlpha = 0.85;
     const middle = height / 2;
     for (let x = 0; x < width; x++) {
-      const t = srcIn + (from + x) / pps;
+      let t = srcIn + (from + x) / pps;
+      const censor = censors.find((c) => t >= c.start && t < c.end);
+      if (censor) t = Math.max(censor.start, censor.end - (t - censor.start) - 1 / pps);
+      g.fillStyle = censor ? CENSOR_COLOR : color;
       const level = peakBetween(peaks, t, t + 1 / pps);
       const h = Math.max(0.5, level * (middle - 1));
       g.fillRect(x, middle - h, 1, h * 2);
     }
-  }, [peaks, from, width, height, srcIn, pps, color]);
+  }, [peaks, from, width, height, srcIn, pps, color, censors]);
 
   return <canvas ref={canvas} style={{ left: from, width, height }} />;
 }

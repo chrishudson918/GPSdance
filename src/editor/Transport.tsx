@@ -1,6 +1,6 @@
 // The transport bar under the timeline (picked 2026-12-02, mockup /mockups/transport/): real-looking
 // buttons without text, like REAPER's, and the clock as its own little display.
-//   Back to start (W) · Rewind / Fast forward (hold) · Play / Stop (Space) · Loop
+//   Back to start (W) · Rewind / Fast forward (hold, or hold ← / →) · Play / Stop (Space) · Loop (L)
 // The buttons never take keyboard focus (EditorApp stops that), so Space always means Play / Stop.
 
 import type { PointerEvent } from 'react';
@@ -55,10 +55,10 @@ export default function Transport(props: Props) {
         <button type="button" className="tk" onClick={props.onToStart} disabled={!enabled} title="Back to start (W)" aria-label="Back to start">
           <Icon name="toStart" size={18} />
         </button>
-        <button type="button" className={gliding === -1 ? 'tk held' : 'tk'} {...hold(-1)} disabled={!enabled} title="Rewind (hold down)" aria-label="Rewind">
+        <button type="button" className={gliding === -1 ? 'tk held' : 'tk'} {...hold(-1)} disabled={!enabled} title="Rewind (hold down, or hold the ← key)" aria-label="Rewind">
           <Icon name="rewind" size={18} />
         </button>
-        <button type="button" className={gliding === 1 ? 'tk held' : 'tk'} {...hold(1)} disabled={!enabled} title="Fast forward (hold down)" aria-label="Fast forward">
+        <button type="button" className={gliding === 1 ? 'tk held' : 'tk'} {...hold(1)} disabled={!enabled} title="Fast forward (hold down, or hold the → key)" aria-label="Fast forward">
           <Icon name="forward" size={18} />
         </button>
       </span>
@@ -77,7 +77,7 @@ export default function Transport(props: Props) {
         className={loop ? 'tk round on' : 'tk round'}
         onClick={props.onLoop}
         disabled={!enabled}
-        title={`Loop the selected time: ${loop ? 'on' : 'off'}${hasSelection ? '' : ' (drag in the ruler to select time)'}`}
+        title={`Loop the selected time (L): ${loop ? 'on' : 'off'}${hasSelection ? '' : ' (drag in the ruler to select time)'}`}
         aria-label="Loop"
         aria-pressed={loop}
       >

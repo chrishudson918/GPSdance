@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Censor look mockup · GPSdance</title>
+<!-- Mockup (2026-12-03): how a censored (reversed) stretch looks on a song. Select time in the ruler,
+     click Censor; click a censored stretch to pick it, drag its edges, Delete removes it.
+     Three looks to pick from. No real audio. Nothing loads from outside. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --c:#4f8cff; --sel:#ffd166; --cen:#ff5e7e;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing:border-box; } html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font-size:14px; overflow:hidden; }
+  button { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:13px; }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:5px 12px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+  .toolbar { display:flex; align-items:center; gap:4px; padding:0 10px; height:68px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tb { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:78px; height:58px; border-radius:10px; background:transparent; border:1px solid transparent; font-size:12px; cursor:pointer; }
+  .tb:hover { background:var(--panel2); border-color:var(--line); }
+  .tb.dim { opacity:.45; }
+  .tb small { font-size:10px; color:var(--muted); margin-top:-3px; }
+  .tb-sep { width:1px; height:40px; background:var(--line); margin:0 6px; }
+  .hint { margin-left:auto; color:var(--muted); font-size:12px; max-width:360px; text-align:right; }
+  .tl { position:relative; overflow:auto; height:calc(100vh - 43px - 68px); user-select:none; }
+  .ruler-row { display:flex; height:44px; }
+  .corner { width:220px; flex:none; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .ruler { position:relative; flex:none; background:var(--panel); border-bottom:1px solid var(--line); cursor:text; }
+  .tick { position:absolute; top:0; height:18px; border-left:1px solid var(--line); font-size:10px; color:var(--muted); padding-left:3px; pointer-events:none; }
+  .tick.minor { height:7px; }
+  .selband { position:absolute; top:0; bottom:0; background:rgba(255,209,102,.3); border-left:2px solid var(--sel); border-right:2px solid var(--sel); pointer-events:none; }
+  .row { display:flex; height:120px; border-bottom:1px solid var(--line); }
+  .rowhead { width:220px; flex:none; background:var(--panel); border-right:1px solid var(--line); padding:8px 10px; }
+  .rowhead b { display:flex; align-items:center; gap:7px; } .dot { width:10px; height:10px; border-radius:50%; background:var(--c); }
+  .lane { position:relative; flex:none; background:var(--lane2); }
+  .clip { position:absolute; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, var(--c) 26%, #1c1e23); border:1px solid color-mix(in srgb, var(--c) 70%, #000); overflow:hidden; }
+  .clip.sel { outline:2px solid #fff; outline-offset:1px; }
+  .clip-top { height:18px; background:var(--c); color:#111; font-size:12px; font-weight:600; padding:0 6px; }
+  .clip > svg { position:absolute; left:0; top:18px; }
+  .seltint { position:absolute; top:44px; height:121px; background:rgba(255,209,102,.1); border-left:1px solid rgba(255,209,102,.6); border-right:1px solid rgba(255,209,102,.6); pointer-events:none; }
+  /* A censored stretch */
+  .cen { position:absolute; top:18px; bottom:0; cursor:pointer; }
+  .cen .edge { position:absolute; top:0; bottom:0; width:8px; cursor:ew-resize; }
+  .cen .edge.l { left:-4px; } .cen .edge.r { right:-4px; }
+  .cen.picked { outline:2px solid #fff; outline-offset:-2px; }
+  .cen.picked .edge::after { content:''; position:absolute; left:3px; top:0; bottom:0; width:2px; background:#fff; }
+  .tag { position:absolute; left:50%; transform:translateX(-50%); font-size:10px; font-weight:700; letter-spacing:.4px; white-space:nowrap; pointer-events:none; }
+  /* Look 1: red stripes over a mirrored, red waveform */
+  .look1 .cen { background:repeating-linear-gradient(135deg, rgba(255,94,126,.38) 0 6px, rgba(255,94,126,.14) 6px 12px); border-left:2px solid var(--cen); border-right:2px solid var(--cen); }
+  .look1 .tag { top:3px; background:var(--cen); color:#111; padding:1px 6px; border-radius:4px; }
+  /* Look 2: a dark redaction bar with the reversed waveform in red */
+  .look2 .cen { background:rgba(10,10,12,.82); border-top:3px solid var(--cen); }
+  .look2 .tag { bottom:4px; color:var(--cen); }
+  /* Look 3: the waveform only: red and flipped, with a red bar in the name strip */
+  .look3 .cen { background:rgba(255,94,126,.10); }
+  .look3 .cen::before { content:''; position:absolute; left:0; right:0; top:-18px; height:18px; background:var(--cen); }
+  .look3 .tag { top:-16px; color:#111; }
+  .legend { position:absolute; right:12px; bottom:12px; background:rgba(0,0,0,.78); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12px; line-height:1.6; max-width:380px; }
+  .legend b { color:var(--sel); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <b>Censor look:</b>
+  <button data-look="1" class="on">1 · Red stripes</button>
+  <button data-look="2">2 · Dark bar</button>
+  <button data-look="3">3 · Red waveform</button>
+</div>
+<div class="toolbar">
+  <button class="tb">＋<span>Add song</span></button>
+  <button class="tb">✂<span>Split</span><small>S</small></button>
+  <button class="tb">🗑<span>Delete</span><small>Del</small></button>
+  <span class="tb-sep"></span>
+  <button class="tb">◢◣<span>Fade</span></button>
+  <button class="tb" id="censorBtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/><path d="M8 12h8"/></svg><span id="censorLabel">Censor</span><small>C</small></button>
+  <span class="hint" id="hint"></span>
+</div>
+<div class="tl" id="tl"></div>
+<div class="legend">
+  <b>Try:</b> drag in the ruler over a few seconds, then click <b>Censor</b> (or press C). That stretch now plays backward.<br>
+  Click a censored stretch to pick it: drag its edges to adjust, press <b>Delete</b> or click <b>Remove censor</b> to take it away.
+</div>
+<script>
+(() => {
+  const PPS = 14, TOTAL = 90, HEAD = 220, CLIP = { start: 4, len: 70 };
+  const ui = { look: 1, sel: null, censors: [{ start: 30, end: 31.6 }], picked: null, press: null };
+  const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, '0')}`; };
+  const amp = (t) => 0.3 + 0.6 * Math.abs(Math.sin(t * 1.7) * Math.cos(t * 0.37)) * (0.6 + 0.4 * Math.sin(t * 9.1));
+  function wave(w, h) {
+    // The waveform, with censored stretches drawn mirrored (reversed) in red.
+    const m = h / 2; let normal = '', rev = '';
+    for (let x = 0; x < w; x += 2) {
+      const t = CLIP.start + x / PPS;
+      const c = ui.censors.find((r) => t >= r.start && t < r.end);
+      const src = c ? c.end - (t - c.start) : t;
+      const a = amp(src) * (m - 2), seg = `M${x} ${m - a}V${m + a}`;
+      if (c) rev += seg; else normal += seg;
+    }
+    const revColor = ui.look === 2 ? '#ff5e7e' : '#ff5e7e';
+    return `<path d="${normal}" stroke="#4f8cff" stroke-opacity=".85" stroke-width="1.4"/><path d="${rev}" stroke="${revColor}" stroke-opacity="${ui.look === 1 ? .9 : 1}" stroke-width="1.4"/>`;
+  }
+  function render() {
+    const W = TOTAL * PPS, cw = CLIP.len * PPS, h = 120 - 8 - 2 - 18;
+    let ticks = '';
+    for (let t = 0; t <= TOTAL; t++) ticks += `<div class="tick ${t % 5 ? 'minor' : ''}" style="left:${t * PPS}px">${t % 5 ? '' : fmt(t).replace('.0', '')}</div>`;
+    const s = ui.sel;
+    const cens = ui.censors.map((c, i) => `<div class="cen ${ui.picked === i ? 'picked' : ''}" data-cen="${i}" style="left:${(c.start - CLIP.start) * PPS}px;width:${(c.end - c.start) * PPS}px">
+        <span class="tag">${ui.look === 2 ? 'CENSORED' : '⟲ CENSORED'}</span><div class="edge l" data-edge="l"></div><div class="edge r" data-edge="r"></div></div>`).join('');
+    document.getElementById('tl').innerHTML = `<div style="position:relative;width:${HEAD + W}px" class="look${ui.look}">
+      <div class="ruler-row"><div class="corner"></div><div class="ruler" id="ruler" style="width:${W}px">${s ? `<div class="selband" style="left:${s.start * PPS}px;width:${(s.end - s.start) * PPS}px"></div>` : ''}${ticks}</div></div>
+      <div class="row"><div class="rowhead"><b><span class="dot"></span>Uptown Groove.mp3</b></div>
+        <div class="lane" style="width:${W}px"><div class="clip sel" style="left:${CLIP.start * PPS}px;width:${cw}px"><div class="clip-top">Uptown Groove.mp3</div><svg width="${cw}" height="${h}">${wave(cw, h)}</svg>${cens}</div></div></div>
+      ${s ? `<div class="seltint" style="left:${HEAD + s.start * PPS}px;width:${(s.end - s.start) * PPS}px"></div>` : ''}
+    </div>`;
+    const picked = ui.picked !== null;
+    document.getElementById('censorLabel').textContent = picked ? 'Remove censor' : 'Censor';
+    document.getElementById('censorBtn').classList.toggle('dim', !picked && !s);
+    document.getElementById('hint').textContent = picked
+      ? `Censored ${fmt(ui.censors[ui.picked].start)} – ${fmt(ui.censors[ui.picked].end)}: plays backward. Drag its edges to adjust; Delete removes it.`
+      : s ? `Selected ${fmt(s.start)} – ${fmt(s.end)}. Click Censor to play it backward.` : 'Drag in the ruler over a word, then click Censor.';
+  }
+  function censor() {
+    if (ui.picked !== null) { ui.censors.splice(ui.picked, 1); ui.picked = null; return render(); }
+    if (!ui.sel) return;
+    const a = Math.max(ui.sel.start, CLIP.start), b = Math.min(ui.sel.end, CLIP.start + CLIP.len);
+    if (b - a < 0.1) return;
+    // A new censor that overlaps old ones joins them into one.
+    const keep = [], merged = { start: a, end: b };
+    for (const c of ui.censors) if (c.end < a || c.start > b) keep.push(c); else { merged.start = Math.min(merged.start, c.start); merged.end = Math.max(merged.end, c.end); }
+    ui.censors = [...keep, merged].sort((x, y) => x.start - y.start);
+    ui.sel = null; render();
+  }
+  document.getElementById('censorBtn').addEventListener('click', censor);
+  document.addEventListener('pointerdown', (e) => {
+    const r = e.target.closest('#ruler');
+    if (r) { ui.press = { kind: 'sel', t0: Math.max(0, (e.clientX - r.getBoundingClientRect().left) / PPS) }; return; }
+    const edge = e.target.closest('[data-edge]'), cen = e.target.closest('[data-cen]');
+    if (cen) { ui.picked = +cen.dataset.cen; ui.press = edge ? { kind: 'edge', side: edge.dataset.edge, x0: e.clientX, c: { ...ui.censors[ui.picked] } } : null; render(); return; }
+    if (e.target.closest('.lane')) { ui.picked = null; render(); }
+  });
+  document.addEventListener('pointermove', (e) => {
+    const p = ui.press; if (!p) return;
+    if (p.kind === 'sel') { const r = document.getElementById('ruler'); const t = Math.max(0, (e.clientX - r.getBoundingClientRect().left) / PPS); if (Math.abs(t - p.t0) > 0.2) { ui.sel = { start: Math.min(t, p.t0), end: Math.max(t, p.t0) }; ui.picked = null; render(); } }
+    else { const by = (e.clientX - p.x0) / PPS, c = ui.censors[ui.picked];
+      if (p.side === 'l') c.start = Math.min(p.c.end - 0.1, Math.max(CLIP.start, p.c.start + by)); else c.end = Math.max(p.c.start + 0.1, Math.min(CLIP.start + CLIP.len, p.c.end + by)); render(); }
+  });
+  document.addEventListener('pointerup', () => { ui.press = null; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'c' || e.key === 'C') censor();
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.picked !== null) censor();
+    else if (e.key === 'Escape') { ui.sel = null; render(); }
+  });
+  document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => {
+    ui.look = +b.dataset.look; document.querySelectorAll('[data-look]').forEach((x) => x.classList.toggle('on', x === b)); render();
+  }));
+  render();
+})();
+</script>
+</body>
+</html>

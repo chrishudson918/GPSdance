@@ -71,7 +71,7 @@ describe('edits', () => {
   const clip: Clip = { id: 'c', songId: 's', srcIn: 20, srcOut: 60, start: 5, fadeIn: 4, fadeOut: 6 };
   const p: Project = {
     title: 't',
-    songs: [{ id: 's', name: 'S', driveId: 'd', path: 'x', duration: 100 }],
+    songs: [{ id: 's', name: 'S', driveId: 'd', path: 'x', duration: 100, censors: [] }],
     clips: [clip],
   };
   const only = (x: Project) => x.clips[0];

@@ -40,6 +40,13 @@ const PATHS = {
       <path d="M13 6l8 13h-8z" />
     </>
   ),
+  censor: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 3v6h6" />
+      <path d="M8 12h8" />
+    </>
+  ),
   undo: (
     <>
       <path d="M9 14L4 9l5-5" />

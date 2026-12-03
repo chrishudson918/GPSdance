@@ -8,7 +8,7 @@
 // song (a 4-minute song is about 85 MB at 44.1 kHz); with many songs (step 2) only the parts in use
 // may be kept.
 
-import { clipsFrom, fadePoints, mixLength, type Project } from '../project/project';
+import { censorPieces, clipsFrom, fadePoints, mixLength, type Censor, type Project } from '../project/project';
 import { loopPlan, mixTimeAt, type Segment, type TimeRange } from './loop';
 
 let sharedContext: AudioContext | undefined;
@@ -29,13 +29,37 @@ export function decodeSong(bytes: Uint8Array): Promise<AudioBuffer> {
   return audioContext().decodeAudioData(bytes.slice().buffer);
 }
 
+/** Reversed copies of censored stretches, made once per song and stretch (each a few seconds of audio). */
+const reversedCache = new WeakMap<AudioBuffer, Map<string, AudioBuffer>>();
+
+/** A censored stretch of a song, backward: its first sample is the stretch's last. */
+function reversed(song: AudioBuffer, censor: Censor): AudioBuffer {
+  let forSong = reversedCache.get(song);
+  if (!forSong) reversedCache.set(song, (forSong = new Map()));
+  const key = `${censor.start}|${censor.end}`;
+  let copy = forSong.get(key);
+  if (!copy) {
+    const from = Math.floor(censor.start * song.sampleRate);
+    const length = Math.max(1, Math.min(song.length, Math.ceil(censor.end * song.sampleRate)) - from);
+    copy = audioContext().createBuffer(song.numberOfChannels, length, song.sampleRate);
+    for (let ch = 0; ch < song.numberOfChannels; ch++) {
+      const src = song.getChannelData(ch).subarray(from, from + length);
+      const dst = copy.getChannelData(ch);
+      for (let i = 0; i < length; i++) dst[i] = src[length - 1 - i];
+    }
+    forSong.set(key, copy);
+  }
+  return copy;
+}
+
 /** A very short dip at a loop's seam, so the jump back doesn't click (4 ms each side). */
 const SEAM = 0.004;
 /** How far ahead of time the next pass of a loop is scheduled. */
 const LOOK_AHEAD = 1;
 
 export class Playback {
-  private nodes: AudioNode[] = [];
+  /** One loop-seam node per scheduled stretch, in the same order as `segments`. */
+  private seams: AudioNode[] = [];
   private sources = new Set<AudioBufferSourceNode>();
   private segments: Segment[] = [];
   private pausedAt = 0;
@@ -87,7 +111,7 @@ export class Playback {
       const now = ctx.currentTime;
       while (this.segments.length > 2 && this.segments[1].at <= now) {
         this.segments.shift();
-        this.nodes.shift()?.disconnect();
+        this.seams.shift()?.disconnect();
       }
     };
     scheduleAhead();
@@ -100,7 +124,7 @@ export class Playback {
     const duration = seg.to - seg.from;
     const seam = ctx.createGain();
     seam.connect(ctx.destination);
-    this.nodes.push(seam);
+    this.seams.push(seam);
     if (duration > 4 * SEAM) {
       if (seamIn) {
         seam.gain.setValueAtTime(0, seg.at);
@@ -115,8 +139,6 @@ export class Playback {
       if (play.delay >= duration) continue;
       const buffer = songs.get(play.clip.songId);
       if (!buffer) continue;
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
       // Fades: the clip's loudness over time, as straight lines between points.
       const gain = ctx.createGain();
       const begin = seg.at + play.delay;
@@ -125,14 +147,40 @@ export class Playback {
         if (i === 0) gain.gain.setValueAtTime(value, begin);
         else gain.gain.linearRampToValueAtTime(value, begin + t);
       });
-      source.connect(gain).connect(seam);
-      source.start(begin, play.offset, Math.min(play.length, duration - play.delay));
-      source.onended = () => {
-        source.disconnect();
-        gain.disconnect();
-        this.sources.delete(source);
-      };
-      this.sources.add(source);
+      gain.connect(seam);
+      // Censored stretches play backward: the clip is played in forward and backward pieces, with
+      // a 4 ms dip where they meet so the switch doesn't click.
+      const length = Math.min(play.length, duration - play.delay);
+      const censors = project.songs.find((s) => s.id === play.clip.songId)?.censors ?? [];
+      const pieces = censorPieces(play.offset, play.offset + length, censors);
+      pieces.forEach((piece, i) => {
+        const source = ctx.createBufferSource();
+        source.buffer = piece.censor ? reversed(buffer, piece.censor) : buffer;
+        const at = begin + (piece.from - play.offset);
+        const span = piece.to - piece.from;
+        let out: AudioNode = gain;
+        if (pieces.length > 1 && span > 4 * SEAM) {
+          const dip = ctx.createGain();
+          if (i > 0) {
+            dip.gain.setValueAtTime(0, at);
+            dip.gain.linearRampToValueAtTime(1, at + SEAM);
+          }
+          if (i < pieces.length - 1) {
+            dip.gain.setValueAtTime(1, at + span - SEAM);
+            dip.gain.linearRampToValueAtTime(0, at + span);
+          }
+          dip.connect(gain);
+          out = dip;
+        }
+        source.connect(out);
+        source.start(at, piece.censor ? piece.from - piece.censor.start : piece.from, span);
+        source.onended = () => {
+          source.disconnect();
+          if (out !== gain) out.disconnect();
+          this.sources.delete(source);
+        };
+        this.sources.add(source);
+      });
     }
     this.segments.push(seg);
   }
@@ -167,9 +215,9 @@ export class Playback {
       }
       source.disconnect();
     }
-    for (const node of this.nodes) node.disconnect();
+    for (const node of this.seams) node.disconnect();
     this.sources.clear();
-    this.nodes = [];
+    this.seams = [];
     this.segments = [];
     this.playing = false;
   }
