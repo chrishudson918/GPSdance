@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { findBpm } from '../audio/bpm';
 import { glideSpeed, type TimeRange } from '../audio/loop';
 import { computePeaks, type Peaks } from '../audio/peaks';
-import { decodeSong, Playback } from '../audio/playback';
+import { CLICK_VOLUME, decodeSong, Playback } from '../audio/playback';
 import { downloadFile, DriveError, loadGoogle, pickFile, signIn, signOut, type Session } from '../google/google';
 import { beatLength, formatPlace, GRID_SIZES, gridPlace, gridStep, snapToGrid, type GridSize } from '../project/grid';
 import {
@@ -24,6 +24,7 @@ import {
   emptyProject,
   endIn,
   findClip,
+  followSpeed,
   heardBpm,
   mixLength,
   moveClip,
@@ -153,7 +154,7 @@ export default function EditorApp() {
   const [snapOn, setSnapOn] = useState(false);
   const [gridSize, setGridSize] = useState<GridSize>('1/4');
   const [clickOn, setClickOn] = useState(false);
-  const [clickVolume, setClickVolume] = useState(0.6);
+  const [clickVolume, setClickVolume] = useState(CLICK_VOLUME);
   const playback = useRef(new Playback());
   /** Where play last started: Stop sends the playhead back here. */
   const playFrom = useRef(0);
@@ -233,15 +234,41 @@ export default function EditorApp() {
   const replayIfPlaying = useCallback(
     (next: Project) => {
       const p = playback.current;
-      if (p.isPlaying) void p.play(next, decoded(), p.position(), loopRef.current);
+      if (!p.isPlaying) return;
+      // After a speed change, carry on from the same spot in the music, not the same clock time.
+      const from = p.playedProject ? followSpeed(p.playedProject, next, p.position()) : p.position();
+      void p.play(next, decoded(), from, loopRef.current);
     },
     [decoded],
   );
 
-  // Turning Loop on or off, or a new selection, is heard right away (once a selection drag ends).
+  // Turning Loop on or off, or a new selection, is heard right away (once a selection drag ends;
+  // a selection moved by a Speed slider drag is heard once the slider is let go).
   useEffect(() => {
-    if (!selecting.current) replayIfPlaying(projectRef.current);
+    if (!selecting.current && !dragBefore.current) replayIfPlaying(projectRef.current);
   }, [loopRange, replayIfPlaying]);
+
+  // A speed change (slider, typed, undo or redo) moves the time selection, the stopped playhead and
+  // where Stop returns, so they stay on the same music (the user, 2026-12-02). While playing,
+  // replayIfPlaying moves the playhead. The loop is updated here at once, so the replay below hears it.
+  const speedsSeen = useRef(project);
+  const songsNow = project.songs;
+  useEffect(() => {
+    const before = speedsSeen.current;
+    const after = projectRef.current;
+    speedsSeen.current = after;
+    if (before.songs === after.songs || after.songs.every((s) => s.speed === speedOf(before, s.id))) return;
+    const at = (t: number) => followSpeed(before, after, t);
+    const follow = (r: TimeRange): TimeRange => ({ start: at(r.start), end: at(r.end) });
+    setSelection((s) => s && follow(s));
+    if (loopRef.current) loopRef.current = follow(loopRef.current);
+    playFrom.current = at(playFrom.current);
+    const p = playback.current;
+    if (!p.isPlaying) {
+      p.seek(at(p.position()));
+      setPosition(p.position());
+    }
+  }, [songsNow]);
 
   // Clip edits (not drags in progress, not the name) are heard right away. A speed change moves
   // the clips too, so it's heard this way as well.

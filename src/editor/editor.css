@@ -116,10 +116,7 @@ button, input { font: inherit; color: inherit; }
 .clip[data-zone='trimStart'], .clip[data-zone='trimEnd'] { cursor: ew-resize; }
 .clip[data-zone='fadeIn'] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 21L21 3v18z' fill='white' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") 12 12, ew-resize; }
 .clip[data-zone='fadeOut'] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 3l19 18H3z' fill='white' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") 12 12, ew-resize; }
-.edge { position: absolute; top: 0; bottom: 0; width: 3px; pointer-events: none; z-index: 3; }
-.edge.l { left: 0; }
-.edge.r { right: 0; }
-.clip[data-zone='trimStart'] .edge.l, .clip[data-zone='trimEnd'] .edge.r { background: rgba(255, 255, 255, .6); }
+/* No line on the edge while trimming: it hid the waveform being lined up with a beat (the user, 2026-12-02). */
 .fade-line { position: absolute; top: 18px; bottom: 0; width: 1px; margin-left: -1px; background: rgba(255, 255, 255, .45); pointer-events: none; z-index: 3; }
 .clip.sel .fade-line { background: rgba(255, 255, 255, .7); }
 .clip[data-zone='fadeIn'] .fade-line.in, .clip[data-zone='fadeOut'] .fade-line.out { background: #fff; width: 2px; }

@@ -8,7 +8,8 @@
 
 /** Pixels per second of the mix. */
 export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 200;
+/** 300: a step closer than the first 200 (the user, 2026-12-02). */
+export const MAX_ZOOM = 300;
 /** The normal row height, and the smallest: the song header's four lines need it. */
 export const MIN_ROW_HEIGHT = 110;
 /** A button press zooms by this much. */

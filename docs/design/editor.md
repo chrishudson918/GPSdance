@@ -28,7 +28,7 @@ Interviewed and mocked up 2026-12-02 (`/mockups/bpm-grid/`). Code: [grid.ts](../
 - **BPM chip** on its own line under the Speed slider ("♩ 120 BPM"): the BPM found. It doesn't move with Speed. **Click it to type a fix** (40-250; anything else changes nothing); a fix sets the song's and the project's BPM and is one undo step. Rows are 110 px tall for the fourth line.
 - **Ruler:** the time on top, measure numbers below. **Clock:** the measure before the time, like REAPER (`4.3.00` = measure 4, beat 3, hundredths of a beat).
 - **Snap:** a toolbar button with a **magnet**, **off by default**, and the grid size as four buttons **1/2 · 1/4 · 1/8 · 1/16** (1/4 = a beat). With Snap on: moving a piece (its left edge), trimming either edge, clicking the ruler and dragging a time selection land on grid lines. Censor edges and fades don't snap. Snap and the grid size are view settings: not saved, not undo steps.
-- **Click track:** a metronome button by the clock, with a small click-volume slider; a high click on each measure's first beat, a lower one on the other beats. **Listening only:** off when the app opens, not saved, never in the export.
+- **Click track:** a metronome button by the clock, with a small click-volume slider; a high click on each measure's first beat, a lower one on the other beats. A bright square-wave beep; the slider starts at 80% and reaches full volume at the top (made much louder 2026-12-02 at the user's request). **Listening only:** off when the app opens, not saved, never in the export.
 
 ### Set aside (2026-12-02, the user: "too confusing")
 
@@ -38,7 +38,7 @@ From the first plan: 8-counts on the timeline (a switch, or a third ruler band);
 
 - **Pick a piece** by clicking it (white outline); the click also moves the playhead there. Clicking empty timeline clears the pick.
 - **Hot spots on a piece, like REAPER** (the pointer shows which): a **top corner** (the name strip, 14 px in) = drag inward to make a fade; a **fade's faint white line** = drag left/right to change its length; a **side** (8 px) = trim; **anywhere else, inside fades too** = pick and move. Fade pointer = a small ramp; trim pointer = ↔.
-- **Trim:** never past the song's start or end, never shorter than 0.1 s. **Move:** never before 0:00.
+- **Trim:** never past the song's start or end, never shorter than 0.1 s. No line is drawn on the edge while trimming, so the waveform can be lined up with a beat (removed 2026-12-02 at the user's request; the ↔ pointer shows the grab). **Move:** never before 0:00.
 - **Split** (S) cuts at the playhead: the picked piece, or with nothing picked, the one piece under the playhead. The first half keeps the fade-in, the second half keeps the fade-out.
 - **Fades:** lengths in tenths of a second, each at most half the piece (a bigger number is capped, not refused); also set by number in the Fade dialog. Straight-line fades (fade shapes are on the roadmap, Later).
 - **Undo/Redo:** unlimited; a whole drag is one step; the project name and the time selection aren't part of undo. Opening a different song starts a fresh undo list.
@@ -49,7 +49,7 @@ From the first plan: 8-counts on the timeline (a switch, or a third ruler band);
 - **Buttons** (bottom bar): Back to start · Rewind · Fast forward (joined), round Play/Stop, round Loop (glows yellow when on). The **clock** shows time / length and Stopped, Playing, Playing · loop, Rewinding or Fast forward.
 - **Stop returns the playhead to where play started** (like REAPER). Clicking the ruler while playing jumps there, and that becomes the spot Stop returns to; so does where Rewind / Fast forward is let go. Playing to the end of the mix also returns there.
 - **Rewind / Fast forward** work while held: the playhead glides silently, 4× at first, up to 12× after two seconds. If it was playing, play goes on from the new spot when let go.
-- **Time selection:** drag in the ruler (a plain click moves the playhead). Shown yellow in the ruler and lightly over the rows. Esc clears it.
+- **Time selection:** drag in the ruler (a plain click moves the playhead). Shown yellow in the ruler and lightly over the rows. Esc clears it. **A Speed change moves it with the music** (slider, typed, undo, redo), and so does the playhead, playing or stopped, and the spot Stop returns to (the user, 2026-12-02): a loop keeps playing the same part of the song.
 - **Loop:** play always starts at the playhead. Before the selection's end, play runs into the selection and then repeats it; after it, the loop is never heard (the user's rule, 2026-12-02). The seam has a 4 ms dip so it doesn't click (heard clean by the user).
 - Toolbar and transport buttons never keep keyboard focus, so Space always means Play / Stop.
 
@@ -93,7 +93,7 @@ Asked for by the user from REAPER's track header; interviewed, then layout 1 of 
 
 The user's picks; mockup option B of `/mockups/zoom/`. A view setting: not saved, not undone.
 
-- **Mouse wheel** over the waveforms or the ruler zooms in time (about 20% a notch, 1–200 pixels per second). The playhead stays where it is on screen; if it's off screen, the middle of the view stays put.
+- **Mouse wheel** over the waveforms or the ruler zooms in time (about 20% a notch, 1–300 pixels per second; 300 since 2026-12-02, the user wanted a little closer). The playhead stays where it is on screen; if it's off screen, the middle of the view stays put.
 - **Shift + wheel** moves sideways (the browser's own behavior). **The wheel over the song headers** (or the corner above them) scrolls up and down between songs.
 - **Ctrl + wheel** makes all song rows taller or shorter together, from 110 px (the header needs it) up to the view's height, keeping the spot under the mouse still. It also catches a laptop trackpad's pinch, so a pinch changes row height, not time.
 - **Toolbar, after Grid:** Zoom out, Zoom in (around the playhead, like the wheel) and **Fit selection**: the selected time fills the width (3% margin each side) and the songs with audio inside it fill the height, scrolled to the first. Greyed out with no time selection. Opening a song fits it to the width and sets rows back to 110 px.

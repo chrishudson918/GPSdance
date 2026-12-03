@@ -113,18 +113,24 @@ export class Playback {
   private endTimer: number | undefined;
   private loopTimer: number | undefined;
   private clickTimer: number | undefined;
-  private clickTrack: ClickTrack = { on: false, volume: 0.6, beat: null };
+  private clickTrack: ClickTrack = { on: false, volume: CLICK_VOLUME, beat: null };
   /** All clicks go through this, so turning the click track off or down is heard at once. */
   private clickGain: GainNode | undefined;
   /** Audio time up to which clicks have been scheduled. */
   private clicksUntil = 0;
   private clickNodes = new Set<OscillatorNode>();
+  private played: Project | null = null;
 
   /** Called when playback stops by itself at the end of the mix. */
   onEnded: () => void = () => {};
 
   get isPlaying(): boolean {
     return this.playing;
+  }
+
+  /** The project as it was when play last started (null before the first play). */
+  get playedProject(): Project | null {
+    return this.played;
   }
 
   /** The playhead, in seconds of the mix. */
@@ -138,6 +144,7 @@ export class Playback {
    */
   async play(project: Project, songs: Map<string, AudioBuffer>, from: number, loop: TimeRange | null = null): Promise<void> {
     this.stopSources();
+    this.played = project;
     const ctx = audioContext();
     if (ctx.state !== 'running') await ctx.resume();
     const end = mixLength(project);
@@ -314,6 +321,9 @@ export class Playback {
   private click(at: number, accent: boolean): void {
     const ctx = audioContext();
     const tone = ctx.createOscillator();
+    // A square wave: brighter and punchier than a plain beep, so it cuts through loud music
+    // (the user, 2026-12-02: "the click needs to get much louder").
+    tone.type = 'square';
     tone.frequency.value = accent ? 1760 : 1100;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0, at);
@@ -423,4 +433,8 @@ export class Playback {
 }
 
 /** How loud the clicks are for the click-volume slider (squared, like Volume; at most half of full scale). */
-const clickLevel = ({ on, volume }: ClickTrack): number => (on ? 0.5 * volume * volume : 0);
+/** The click slider's starting spot: 80% of the way up (full volume squared, so about 0.64). */
+export const CLICK_VOLUME = 0.8;
+
+/** The slider (0..1) as a gain: full volume at the top; squared so the slider's low end is usable. */
+const clickLevel = ({ on, volume }: ClickTrack): number => (on ? volume * volume : 0);

@@ -4,6 +4,7 @@ import {
   clipsFrom,
   emptyProject,
   fadePoints,
+  followSpeed,
   heardBpm,
   mixLength,
   setBpm,
@@ -31,6 +32,29 @@ describe('withOnlySong', () => {
   it('starts a song at 100% speed and full volume', () => {
     const p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
     expect(p.songs[0]).toMatchObject({ speed: 1, volume: 1 });
+  });
+});
+
+describe('followSpeed', () => {
+  it('keeps a time on the same music when the speed changes', () => {
+    const before = threePieces();
+    const slow = setSpeed(before, before.songs[0].id, 0.5);
+    // 0:50 is 10 s into the second piece; at half speed that piece starts at 80, so 100.
+    expect(followSpeed(before, slow, 50)).toBe(100);
+    expect(followSpeed(slow, setSpeed(slow, slow.songs[0].id, 1), 100)).toBe(50);
+  });
+
+  it('measures from where the song first starts, never before 0:00', () => {
+    let p = threePieces();
+    p = { ...p, clips: p.clips.map((c) => ({ ...c, start: c.start + 10 })) }; // starts at 0:10
+    const slow = setSpeed(p, p.songs[0].id, 0.5);
+    expect(followSpeed(p, slow, 30)).toBe(50);
+    expect(followSpeed(p, slow, 2)).toBe(0);
+  });
+
+  it('leaves the time alone when no speed changed', () => {
+    const p = threePieces();
+    expect(followSpeed(p, setVolume(p, p.songs[0].id, 0.3), 42)).toBe(42);
   });
 });
 

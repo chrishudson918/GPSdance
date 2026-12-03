@@ -306,6 +306,23 @@ export function setSpeed(project: Project, songId: string, speed: number): Proje
 }
 
 /**
+ * Where a time on the mix lands after a speed change, so it stays on the same music: setSpeed
+ * stretches a song's pieces around the start of its first piece, and the time is stretched the
+ * same way (never before 0:00). Used for the time selection, the playhead and where Stop returns
+ * (the user, 2026-12-02). Step 1 has one song; with more, the first song whose speed changed is used.
+ */
+export function followSpeed(before: Project, after: Project, time: number): number {
+  for (const song of after.songs) {
+    const old = speedOf(before, song.id);
+    const own = before.clips.filter((c) => c.songId === song.id);
+    if (song.speed === old || own.length === 0) continue;
+    const anchor = Math.min(...own.map((c) => c.start));
+    return Math.max(0, anchor + ((time - anchor) * old) / song.speed);
+  }
+  return time;
+}
+
+/**
  * A speed typed by hand, in percent, as a speed to set: rounded to a whole percent; anything
  * outside 50-100% goes back to 100% (the user's rule, 2026-12-02), as does anything that isn't a number.
  */

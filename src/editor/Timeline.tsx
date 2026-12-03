@@ -496,8 +496,6 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
       {/* The faint white line where each fade ends: drag it to change the fade's length. */}
       {fadeIn > 0 && <div className="fade-line in" style={{ left: fadeIn }} />}
       {fadeOut > 0 && <div className="fade-line out" style={{ left: width - fadeOut }} />}
-      <div className="edge l" />
-      <div className="edge r" />
     </div>
   );
 }
