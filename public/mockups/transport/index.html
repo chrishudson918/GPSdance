@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transport, loop and fades mockup · GPSdance</title>
+<!-- Mockup for the "fixes round" after piece 2 (2026-12-02): transport buttons, time selection + loop,
+     REAPER-style fade handles and pointers. Fake audio: the playhead just moves. Nothing loads from outside. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --c:#4f8cff; --sel:#ffd166;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font-size:14px; overflow:hidden; }
+  button { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:13px; }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:5px 12px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+  .pick .note { color:var(--muted); margin-left:10px; }
+  .app { display:grid; height:calc(100vh - 43px); grid-template-rows:50px 68px 1fr auto; }
+  .header { display:flex; align-items:center; gap:10px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .logo { font-weight:800; color:var(--accent); }
+  .proj { font-weight:600; }
+  .time { font-variant-numeric:tabular-nums; font-size:16px; font-weight:600; min-width:120px; text-align:center; }
+  .time small { color:var(--muted); font-weight:400; font-size:13px; }
+  .btn { display:inline-flex; align-items:center; gap:6px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  .toolbar { display:flex; align-items:center; gap:4px; padding:0 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tb { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:72px; height:58px; border-radius:10px; background:transparent; border:1px solid transparent; font-size:12px; cursor:pointer; flex:none; user-select:none; }
+  .tb:hover { background:var(--panel2); border-color:var(--line); }
+  .tb.play { background:var(--accent); color:#0b0c0f; font-weight:600; }
+  .tb.on { background:color-mix(in srgb, var(--sel) 25%, transparent); border-color:var(--sel); color:var(--sel); }
+  .tb.held { background:var(--panel2); border-color:var(--accent); }
+  .tb small { font-size:10px; color:var(--muted); margin-top:-3px; }
+  .tb.play small { color:#0b0c0f; opacity:.7; }
+  .tb-sep { width:1px; height:40px; background:var(--line); margin:0 6px; flex:none; }
+  .hint { margin-left:auto; color:var(--muted); font-size:12px; max-width:340px; text-align:right; }
+  /* Option 2: transport bar under the timeline */
+  .tbar { display:none; align-items:center; justify-content:flex-start; gap:6px; padding:8px 12px; background:var(--panel); border-top:1px solid var(--line); }
+  .opt2 .tbar { display:flex; }
+  .opt2 .toolbar .transport { display:none; }
+  /* Real-looking buttons: raised, icon only; the name and key show on hover. */
+  .tbar .tk { width:42px; height:36px; display:grid; place-items:center; border-radius:7px; cursor:pointer; user-select:none;
+    background:linear-gradient(#383b44, #2a2d34); border:1px solid #4a4e59; box-shadow:0 1px 0 rgba(255,255,255,.08) inset, 0 2px 3px rgba(0,0,0,.5); }
+  .tbar .tk:hover { filter:brightness(1.15); }
+  .tbar .tk:active, .tbar .tk.held { background:linear-gradient(#24262c, #2e3138); box-shadow:0 1px 3px rgba(0,0,0,.6) inset; }
+  .tbar .tk.on { color:var(--sel); border-color:var(--sel); box-shadow:0 0 8px color-mix(in srgb, var(--sel) 45%, transparent), 0 1px 3px rgba(0,0,0,.6) inset; background:linear-gradient(#24262c, #2e3138); }
+  /* Joined buttons, like a pill split into keys. */
+  .grp { display:flex; margin-right:4px; }
+  .grp .tk { border-radius:0; margin-left:-1px; width:40px; }
+  .grp .tk:first-child { border-radius:9px 0 0 9px; margin-left:0; }
+  .grp .tk:last-child { border-radius:0 9px 9px 0; }
+  .tbar .tk.round { border-radius:50%; width:40px; height:40px; }
+  .tbar .tk.round.big { width:48px; height:48px; background:linear-gradient(#5d97ff, #3f78e6); color:#0b0c0f; border-color:#2f62c4; }
+  .tbar .tk.round.big.live { background:linear-gradient(#2ed47a, #22a85f); border-color:#1b8a4d; }
+  /* The clock: its own little display. */
+  .clock { margin-left:12px; flex:0 1 560px; display:flex; align-items:center; justify-content:space-between; gap:20px; height:44px; padding:0 18px; border-radius:9px;
+    background:#0c0d10; border:1px solid #4a4e59; box-shadow:0 2px 6px rgba(0,0,0,.7) inset; font-variant-numeric:tabular-nums; }
+  .clock .big { font-size:24px; font-weight:700; color:#e6ecff; letter-spacing:.5px; }
+  .clock .of { color:var(--muted); font-weight:500; font-size:18px; }
+  .clock .state { color:var(--muted); font-size:14px; }
+  .clock .state.live { color:#2ed47a; }
+  .opt2 .header .time { display:none; }
+  .main { position:relative; overflow:hidden; }
+  .tl { position:absolute; inset:0; overflow:auto; user-select:none; }
+  .inner { position:relative; }
+  .ruler-row { display:flex; height:44px; position:sticky; top:0; z-index:6; }
+  .corner { width:220px; flex:none; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 10px; color:var(--muted); font-size:12px; }
+  .ruler { position:relative; flex:none; background:var(--panel); border-bottom:1px solid var(--line); cursor:text; overflow:hidden; }
+  .tick { position:absolute; top:0; height:18px; border-left:1px solid var(--line); font-size:10px; color:var(--muted); padding-left:3px; pointer-events:none; }
+  .tick.minor { height:7px; }
+  .ph-head { position:absolute; top:0; margin-left:-7px; border-left:7px solid transparent; border-right:7px solid transparent; border-top:10px solid #fff; pointer-events:none; }
+  .ph-line { position:absolute; top:44px; width:2px; margin-left:-1px; background:#fff; pointer-events:none; z-index:3; }
+  .start-mark { position:absolute; top:44px; width:0; border-left:2px dashed rgba(255,255,255,.35); pointer-events:none; z-index:2; }
+  .selband { position:absolute; top:0; bottom:0; background:color-mix(in srgb, var(--sel) 30%, transparent); border-left:2px solid var(--sel); border-right:2px solid var(--sel); pointer-events:none; }
+  .selband.loop { background:color-mix(in srgb, var(--sel) 45%, transparent); }
+  .seltint { position:absolute; top:44px; background:color-mix(in srgb, var(--sel) 10%, transparent); border-left:1px solid color-mix(in srgb, var(--sel) 60%, transparent); border-right:1px solid color-mix(in srgb, var(--sel) 60%, transparent); pointer-events:none; z-index:1; }
+  .row { display:flex; border-bottom:1px solid var(--line); height:110px; }
+  .rowhead { width:220px; flex:none; background:var(--panel); border-right:1px solid var(--line); padding:8px 10px; }
+  .rowhead b { display:flex; align-items:center; gap:7px; } .dot { width:10px; height:10px; border-radius:50%; background:var(--c); }
+  .rowhead div { color:var(--muted); font-size:12px; margin-top:4px; }
+  .lane { position:relative; flex:none; background:var(--lane2); cursor:default; }
+  .clip { position:absolute; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, var(--c) 26%, #1c1e23); border:1px solid color-mix(in srgb, var(--c) 70%, #000); overflow:hidden; cursor:grab; }
+  .clip.sel { outline:2px solid #fff; outline-offset:1px; }
+  .clip-top { height:18px; background:var(--c); color:#111; font-size:12px; font-weight:600; padding:0 6px; }
+  .clip svg { position:absolute; left:0; top:18px; pointer-events:none; }
+  .fadeline { position:absolute; top:0; bottom:0; width:1px; background:rgba(255,255,255,.55); pointer-events:none; }
+  .clip:hover .fadeline, .clip.sel .fadeline { background:rgba(255,255,255,.85); }
+  .legend { position:absolute; right:12px; bottom:12px; background:rgba(0,0,0,.75); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12px; line-height:1.6; max-width:360px; z-index:9; }
+  .legend b { color:var(--sel); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <b>Mockup:</b>
+  <button data-opt="1">Option 1: transport in the top toolbar</button>
+  <button data-opt="2" class="on">Option 2: transport bar under the timeline</button>
+  <span class="note">Fake audio: the playhead just moves.</span>
+</div>
+<div class="app" id="app">
+  <header class="header">
+    <span class="logo">GPSdance</span><span class="proj">Fall show</span>
+    <button class="btn">↶ Undo</button><button class="btn">↷ Redo</button>
+    <span class="time" id="time1"></span>
+  </header>
+  <div class="toolbar">
+    <span class="transport" style="display:contents" id="transport1"></span>
+    <span class="tb-sep transport"></span>
+    <button class="tb">＋<span>Add song</span></button>
+    <button class="tb">✂<span>Split</span><small>S</small></button>
+    <button class="tb">🗑<span>Delete</span><small>Del</small></button>
+    <button class="tb">◢◣<span>Fade</span></button>
+    <span class="hint" id="hint"></span>
+  </div>
+  <main class="main"><div class="tl" id="tl"></div>
+    <div class="legend">
+      <b>Try:</b> drag in the ruler to select a stretch, then turn on Loop and press Space.<br>
+      Space stops and the playhead <b>goes back</b> to where it started (dashed line).<br>
+      Hover the clip: <b>top corners</b> = fade pointer (drag inward to make a fade), <b>sides</b> = trim pointer, <b>faint white line</b> = fade length. Inside a fade = same as the clip (move).<br>
+      Keys: Space, W (back to start), S (split), Esc (clear selection).
+    </div>
+  </main>
+  <div class="tbar" id="transport2"></div>
+</div>
+<script>
+(() => {
+  const PPS = 12, TOTAL = 150, HEAD = 220;
+  const SONG = { name: 'Uptown Groove.mp3', len: 95 };
+  const clip = { start: 6, len: 95, fadeIn: 0, fadeOut: 6 };
+  const ui = { opt: 2, pos: 12, playing: false, playFrom: 0, loop: false, sel: null, sel_drag: null, held: 0, picked: true };
+  const app = document.getElementById('app');
+  const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, '0')}`; };
+  const svg = (d, fill) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const IC = {
+    start: svg('<path d="M5 5v14"/><path d="M19 6l-9 6 9 6z" fill="currentColor"/>'),
+    rew: svg('<path d="M11 6l-8 6 8 6zM21 6l-8 6 8 6z" fill="currentColor"/>'),
+    play: svg('<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>'),
+    stop: svg('<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/>'),
+    ff: svg('<path d="M3 6l8 6-8 6zM13 6l8 6-8 6z" fill="currentColor"/>'),
+    loop: svg('<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>'),
+  };
+  // A fade pointer drawn locally (a small ramp); the trim pointer is the browser's own ↔.
+  const fadeCursor = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M2 20 L22 4 L22 20 Z" fill="white" stroke="black" stroke-width="1.5"/></svg>')}") 12 12, ew-resize`;
+
+  function transport(big) {
+    const state = ui.held === -1 ? 'Rewinding' : ui.held === 1 ? 'Fast forward' : ui.playing ? (ui.loop && ui.sel ? 'Playing · loop' : 'Playing') : 'Stopped';
+    if (big) return `
+      <span class="grp">
+        <button class="tk" data-t="start" title="Back to start (W)">${IC.start}</button>
+        <button class="tk ${ui.held === -1 ? 'held' : ''}" data-t="rew" title="Rewind (hold)">${IC.rew}</button>
+        <button class="tk ${ui.held === 1 ? 'held' : ''}" data-t="ff" title="Fast forward (hold)">${IC.ff}</button>
+      </span>
+      <button class="tk round big ${ui.playing ? 'live' : ''}" data-t="play" title="${ui.playing ? 'Stop' : 'Play'} (Space)">${ui.playing ? IC.stop : IC.play}</button>
+      <button class="tk round ${ui.loop ? 'on' : ''}" data-t="loop" title="Loop the selected time (${ui.loop ? 'on' : 'off'})">${IC.loop}</button>
+      <div class="clock" title="Playhead position">
+        <span class="big">${fmt(ui.pos)} <span class="of">/ ${fmt(clip.start + clip.len)}</span></span>
+        <span class="state ${ui.playing ? 'live' : ''}">${state}</span>
+      </div>`;
+    return `
+      <button class="tb" data-t="start" title="Back to start (W)">${IC.start}<span>Start</span><small>W</small></button>
+      <button class="tb ${ui.held === -1 ? 'held' : ''}" data-t="rew" title="Hold to rewind">${IC.rew}<span>Rewind</span><small>hold</small></button>
+      <button class="tb play" data-t="play" title="Play / stop (Space)">${ui.playing ? IC.stop : IC.play}<span>${ui.playing ? 'Stop' : 'Play'}</span><small>Space</small></button>
+      <button class="tb ${ui.held === 1 ? 'held' : ''}" data-t="ff" title="Hold to fast forward">${IC.ff}<span>Fast fwd</span><small>hold</small></button>
+      <button class="tb ${ui.loop ? 'on' : ''}" data-t="loop" title="Loop the selected time">${IC.loop}<span>Loop</span><small>${ui.loop ? 'on' : 'off'}</small></button>
+      ${big ? `<span class="time" style="margin-left:14px">${fmt(ui.pos)} <small>/ ${fmt(clip.start + clip.len)}</small></span>` : ''}`;
+  }
+
+  function timeline() {
+    const W = TOTAL * PPS, cw = clip.len * PPS, h = 110 - 8 - 2 - 18;
+    const fi = clip.fadeIn * PPS, fo = clip.fadeOut * PPS;
+    let ticks = '';
+    for (let t = 0; t <= TOTAL; t++) ticks += `<div class="tick ${t % 10 ? 'minor' : ''}" style="left:${t * PPS}px">${t % 10 ? '' : fmt(t).replace('.0', '')}</div>`;
+    const s = ui.sel;
+    return `<div class="inner" style="width:${HEAD + W}px">
+      <div class="ruler-row"><div class="corner">Drag here to select time →</div>
+        <div class="ruler" id="ruler" style="width:${W}px">${s ? `<div class="selband ${ui.loop ? 'loop' : ''}" style="left:${s[0] * PPS}px;width:${(s[1] - s[0]) * PPS}px"></div>` : ''}${ticks}<div class="ph-head" style="left:${ui.pos * PPS}px"></div></div></div>
+      <div class="row"><div class="rowhead"><b><span class="dot"></span>${SONG.name}</b><div>1:35 long</div></div>
+        <div class="lane" style="width:${W}px">
+          <div class="clip ${ui.picked ? 'sel' : ''}" id="clip" style="left:${clip.start * PPS}px;width:${cw}px">
+            <div class="clip-top">${SONG.name}</div>
+            <svg width="${cw}" height="${h}">${wave(cw, h)}
+              ${fi > 0 ? `<polygon points="0,0 ${fi},0 0,${h}" fill="rgba(0,0,0,.55)"/><line x1="0" y1="${h}" x2="${fi}" y2="0" stroke="#fff" stroke-width="1.5"/>` : ''}
+              ${fo > 0 ? `<polygon points="${cw - fo},0 ${cw},0 ${cw},${h}" fill="rgba(0,0,0,.55)"/><line x1="${cw - fo}" y1="0" x2="${cw}" y2="${h}" stroke="#fff" stroke-width="1.5"/>` : ''}
+            </svg>
+            ${fi > 0 ? `<div class="fadeline" style="left:${fi}px"></div>` : ''}
+            ${fo > 0 ? `<div class="fadeline" style="left:${cw - fo}px"></div>` : ''}
+          </div>
+        </div></div>
+      ${s ? `<div class="seltint" style="left:${HEAD + s[0] * PPS}px;width:${(s[1] - s[0]) * PPS}px;height:111px"></div>` : ''}
+      ${ui.playing ? `<div class="start-mark" style="left:${HEAD + ui.playFrom * PPS}px;height:111px"></div>` : ''}
+      <div class="ph-line" style="left:${HEAD + ui.pos * PPS}px;height:111px"></div>
+    </div>`;
+  }
+  let waveCache = '';
+  function wave(w, h) {
+    if (waveCache) return waveCache;
+    let d = ''; const m = h / 2;
+    for (let x = 0; x < w; x += 2) { const a = (0.35 + 0.6 * Math.abs(Math.sin(x / 23) * Math.cos(x / 61))) * (m - 2); d += `M${x} ${m - a}V${m + a}`; }
+    return (waveCache = `<path d="${d}" stroke="#4f8cff" stroke-opacity=".85" stroke-width="1.4"/>`);
+  }
+
+  function render() {
+    app.className = 'app opt' + ui.opt;
+    document.getElementById('time1').innerHTML = `${fmt(ui.pos)} <small>/ ${fmt(clip.start + clip.len)}</small>`;
+    document.getElementById('transport1').innerHTML = ui.opt === 1 ? transport(false) : '';
+    document.getElementById('transport2').innerHTML = ui.opt === 2 ? transport(true) : '';
+    document.getElementById('hint').textContent = ui.sel
+      ? `Selected ${fmt(ui.sel[0])} – ${fmt(ui.sel[1])}. ${ui.loop ? 'Loop is on.' : 'Turn on Loop to repeat it.'} Esc clears.`
+      : 'Drag in the ruler to select time.';
+    const tl = document.getElementById('tl'), sl = tl.scrollLeft;
+    tl.innerHTML = timeline(); tl.scrollLeft = sl;
+  }
+
+  // ---- Fake playback ----
+  let last = 0;
+  function tick(now) {
+    const dt = last ? (now - last) / 1000 : 0; last = now;
+    if (ui.held) { ui.pos = Math.min(TOTAL, Math.max(0, ui.pos + ui.held * dt * (4 + 4 * Math.min(2, heldFor(now))))); }
+    else if (ui.playing) {
+      ui.pos += dt;
+      const s = ui.sel;
+      if (ui.loop && s && ui.pos >= s[1] && ui.playFrom < s[1]) ui.pos = s[0] + (ui.pos - s[1]);
+      if (ui.pos >= clip.start + clip.len) { ui.pos = ui.playFrom; ui.playing = false; }
+    }
+    render();
+    if (ui.playing || ui.held) requestAnimationFrame(tick); else last = 0;
+  }
+  let heldAt = 0; const heldFor = (now) => (now - heldAt) / 1000;
+  function play() {
+    if (ui.playing) { ui.playing = false; ui.pos = ui.playFrom; render(); return; }
+    ui.playing = true; ui.playFrom = ui.pos; last = 0; requestAnimationFrame(tick);
+  }
+  function hold(dir) { ui.held = dir; heldAt = performance.now(); last = 0; if (ui.playing) { ui.playing = false; ui.resume = true; } requestAnimationFrame(tick); }
+  function release() { if (!ui.held) return; ui.held = 0; render(); if (ui.resume) { ui.resume = false; play(); } }
+
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-t]');
+    if (b) {
+      const t = b.dataset.t;
+      if (t === 'play') play();
+      else if (t === 'start') { ui.pos = 0; if (ui.playing) ui.playFrom = 0; render(); }
+      else if (t === 'loop') { ui.loop = !ui.loop; render(); }
+      else if (t === 'rew') hold(-1);
+      else if (t === 'ff') hold(1);
+      return;
+    }
+    const r = e.target.closest('#ruler');
+    if (r) {
+      const x = (e.clientX - r.getBoundingClientRect().left) / PPS;
+      ui.sel_drag = { x0: x, moved: false };
+      return;
+    }
+    const c = e.target.closest('#clip');
+    if (c) { ui.picked = true; ui.clipDrag = { kind: zone(c, e), x0: e.clientX, before: { ...clip } }; render(); }
+    else if (e.target.closest('.lane')) { ui.picked = false; render(); }
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = ui.sel_drag;
+    if (d) {
+      const r = document.getElementById('ruler'); const x = Math.max(0, (e.clientX - r.getBoundingClientRect().left) / PPS);
+      if (Math.abs(x - d.x0) * PPS > 3) { d.moved = true; ui.sel = [Math.min(d.x0, x), Math.max(d.x0, x)]; render(); }
+      return;
+    }
+    const cd = ui.clipDrag;
+    if (cd) {
+      const by = (e.clientX - cd.x0) / PPS, b = cd.before, half = b.len / 2;
+      if (cd.kind === 'fadeIn' || cd.kind === 'cornerIn') clip.fadeIn = Math.max(0, Math.min(half, b.fadeIn + by));
+      else if (cd.kind === 'fadeOut' || cd.kind === 'cornerOut') clip.fadeOut = Math.max(0, Math.min(half, b.fadeOut - by));
+      else if (cd.kind === 'trimStart') { const d2 = Math.max(-b.start, Math.min(b.len - 1, by)); clip.start = b.start + d2; clip.len = b.len - d2; }
+      else if (cd.kind === 'trimEnd') clip.len = Math.max(1, b.len + by);
+      else clip.start = Math.max(0, b.start + by);
+      waveCache = ''; render(); return;
+    }
+    const c = e.target.closest('#clip');
+    if (c) { const k = zone(c, e); c.style.cursor = k.startsWith('trim') ? 'ew-resize' : k === 'move' ? 'grab' : fadeCursor; }
+  });
+  document.addEventListener('pointerup', (e) => {
+    release();
+    const d = ui.sel_drag; ui.sel_drag = null;
+    if (d && !d.moved) { ui.pos = d.x0; if (ui.playing) ui.playFrom = d.x0; render(); }
+    ui.clipDrag = null;
+  });
+  /** Which part of the clip the pointer is over (REAPER-style). */
+  function zone(c, e) {
+    const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, w = r.width;
+    const fi = clip.fadeIn * PPS, fo = w - clip.fadeOut * PPS;
+    if (y < 18 && x < 14) return 'cornerIn';
+    if (y < 18 && x > w - 14) return 'cornerOut';
+    if (x < 7) return 'trimStart';
+    if (x > w - 7) return 'trimEnd';
+    if (clip.fadeIn > 0 && Math.abs(x - fi) < 5) return 'fadeIn';
+    if (clip.fadeOut > 0 && Math.abs(x - fo) < 5) return 'fadeOut';
+    return 'move';
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); play(); }
+    else if (e.key === 'w' || e.key === 'W') { ui.pos = 0; if (ui.playing) ui.playFrom = 0; render(); }
+    else if (e.key === 'Escape') { ui.sel = null; render(); }
+  });
+  document.querySelectorAll('.pick [data-opt]').forEach((b) => b.addEventListener('click', () => {
+    ui.opt = +b.dataset.opt; document.querySelectorAll('.pick [data-opt]').forEach((x) => x.classList.toggle('on', x === b)); render();
+  }));
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,11 +1,15 @@
 // Live playback of the project in the Editor: decoded songs plus the clip list, on the browser's
 // audio clock. The playhead is read from that clock, so the picture and the sound never drift apart.
 //
+// Looping (src/audio/loop.ts): the mix is played in stretches ("segments"). Each pass of the loop
+// is scheduled on the audio clock about a second before it's due, so there's no gap at the seam.
+//
 // Memory (docs/LESSONS.md, "Audio"): about 23 MB per decoded stereo minute. Step 1 holds one whole
 // song (a 4-minute song is about 85 MB at 44.1 kHz); with many songs (step 2) only the parts in use
 // may be kept.
 
 import { clipsFrom, fadePoints, mixLength, type Project } from '../project/project';
+import { loopPlan, mixTimeAt, type Segment, type TimeRange } from './loop';
 
 let sharedContext: AudioContext | undefined;
 
@@ -25,14 +29,19 @@ export function decodeSong(bytes: Uint8Array): Promise<AudioBuffer> {
   return audioContext().decodeAudioData(bytes.slice().buffer);
 }
 
+/** A very short dip at a loop's seam, so the jump back doesn't click (4 ms each side). */
+const SEAM = 0.004;
+/** How far ahead of time the next pass of a loop is scheduled. */
+const LOOK_AHEAD = 1;
+
 export class Playback {
-  private sources: AudioBufferSourceNode[] = [];
-  private gains: GainNode[] = [];
-  /** Audio-clock time when "mix time 0" would have played, while playing. */
-  private zero = 0;
+  private nodes: AudioNode[] = [];
+  private sources = new Set<AudioBufferSourceNode>();
+  private segments: Segment[] = [];
   private pausedAt = 0;
   private playing = false;
   private endTimer: number | undefined;
+  private loopTimer: number | undefined;
 
   /** Called when playback stops by itself at the end of the mix. */
   onEnded: () => void = () => {};
@@ -43,39 +52,89 @@ export class Playback {
 
   /** The playhead, in seconds of the mix. */
   position(): number {
-    return this.playing ? audioContext().currentTime - this.zero : this.pausedAt;
+    return this.playing ? mixTimeAt(this.segments, audioContext().currentTime) : this.pausedAt;
   }
 
-  /** Starts playing `project` from `from` (mix seconds), with the decoded songs by song ID. */
-  async play(project: Project, songs: Map<string, AudioBuffer>, from: number): Promise<void> {
+  /**
+   * Starts playing `project` from `from` (mix seconds), with the decoded songs by song ID.
+   * With `loop` set, playback repeats that stretch once it gets there (see loopPlan).
+   */
+  async play(project: Project, songs: Map<string, AudioBuffer>, from: number, loop: TimeRange | null = null): Promise<void> {
     this.stopSources();
     const ctx = audioContext();
     if (ctx.state !== 'running') await ctx.resume();
     const end = mixLength(project);
     if (from >= end) from = 0;
+    const plan = loopPlan(from, end, loop);
     // A short lead so every clip is scheduled before its first sample is due.
     const startAt = ctx.currentTime + 0.05;
-    for (const play of clipsFrom(project, from)) {
+    this.schedule(project, songs, { at: startAt, from, to: plan.firstTo }, false, !!plan.loop);
+    this.playing = true;
+
+    const repeat = plan.loop;
+    if (!repeat) {
+      this.endTimer = window.setTimeout(() => this.finish(end), (end - from) * 1000 + 100);
+      return;
+    }
+    let next = startAt + (plan.firstTo - from);
+    const scheduleAhead = () => {
+      while (next - ctx.currentTime < LOOK_AHEAD) {
+        this.schedule(project, songs, { at: next, from: repeat.start, to: repeat.end }, true, true);
+        next += repeat.end - repeat.start;
+      }
+      // Stretches that are over aren't needed to find the playhead, and their seam nodes can go
+      // (one seam node per stretch, in the same order).
+      const now = ctx.currentTime;
+      while (this.segments.length > 2 && this.segments[1].at <= now) {
+        this.segments.shift();
+        this.nodes.shift()?.disconnect();
+      }
+    };
+    scheduleAhead();
+    this.loopTimer = window.setInterval(scheduleAhead, 250);
+  }
+
+  /** Schedules one stretch of the mix; `seamIn` / `seamOut` add the short dip at a loop's seam. */
+  private schedule(project: Project, songs: Map<string, AudioBuffer>, seg: Segment, seamIn: boolean, seamOut: boolean): void {
+    const ctx = audioContext();
+    const duration = seg.to - seg.from;
+    const seam = ctx.createGain();
+    seam.connect(ctx.destination);
+    this.nodes.push(seam);
+    if (duration > 4 * SEAM) {
+      if (seamIn) {
+        seam.gain.setValueAtTime(0, seg.at);
+        seam.gain.linearRampToValueAtTime(1, seg.at + SEAM);
+      }
+      if (seamOut) {
+        seam.gain.setValueAtTime(1, seg.at + duration - SEAM);
+        seam.gain.linearRampToValueAtTime(0, seg.at + duration);
+      }
+    }
+    for (const play of clipsFrom(project, seg.from)) {
+      if (play.delay >= duration) continue;
       const buffer = songs.get(play.clip.songId);
       if (!buffer) continue;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       // Fades: the clip's loudness over time, as straight lines between points.
       const gain = ctx.createGain();
-      const begin = startAt + play.delay;
+      const begin = seg.at + play.delay;
       const into = play.offset - play.clip.srcIn;
       fadePoints(play.clip, into).forEach(([t, value], i) => {
         if (i === 0) gain.gain.setValueAtTime(value, begin);
         else gain.gain.linearRampToValueAtTime(value, begin + t);
       });
-      source.connect(gain).connect(ctx.destination);
-      source.start(begin, play.offset, play.length);
-      this.sources.push(source);
-      this.gains.push(gain);
+      source.connect(gain).connect(seam);
+      source.start(begin, play.offset, Math.min(play.length, duration - play.delay));
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        this.sources.delete(source);
+      };
+      this.sources.add(source);
     }
-    this.zero = startAt - from;
-    this.playing = true;
-    this.endTimer = window.setTimeout(() => this.finish(end), (end - from) * 1000 + 100);
+    this.segments.push(seg);
   }
 
   /** Stops and keeps the playhead where it is. */
@@ -98,7 +157,9 @@ export class Playback {
 
   private stopSources(): void {
     window.clearTimeout(this.endTimer);
+    window.clearInterval(this.loopTimer);
     for (const source of this.sources) {
+      source.onended = null;
       try {
         source.stop();
       } catch {
@@ -106,9 +167,10 @@ export class Playback {
       }
       source.disconnect();
     }
-    for (const gain of this.gains) gain.disconnect();
-    this.sources = [];
-    this.gains = [];
+    for (const node of this.nodes) node.disconnect();
+    this.sources.clear();
+    this.nodes = [];
+    this.segments = [];
     this.playing = false;
   }
 }

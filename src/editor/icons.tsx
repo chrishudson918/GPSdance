@@ -3,10 +3,21 @@
 
 const PATHS = {
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none" />,
-  pause: (
+  stop: <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none" />,
+  toStart: (
     <>
-      <rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none" />
-      <rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none" />
+      <path d="M5 5v14" />
+      <path d="M19 6l-9 6 9 6z" fill="currentColor" />
+    </>
+  ),
+  rewind: <path d="M11 6l-8 6 8 6zM21 6l-8 6 8 6z" fill="currentColor" />,
+  forward: <path d="M3 6l8 6-8 6zM13 6l8 6-8 6z" fill="currentColor" />,
+  loop: (
+    <>
+      <path d="M17 2l3 3-3 3" />
+      <path d="M4 11V9a4 4 0 0 1 4-4h12" />
+      <path d="M7 22l-3-3 3-3" />
+      <path d="M20 13v2a4 4 0 0 1-4 4H4" />
     </>
   ),
   add: (

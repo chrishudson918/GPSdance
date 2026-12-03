@@ -12,6 +12,8 @@
   --lane: #1c1e23;
   --lane2: #202227;
   --error: #ff8a8a;
+  --sel: #ffd166;
+  --live: #2ed47a;
   font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -22,15 +24,13 @@ button, input { font: inherit; color: inherit; }
 .small { font-size: 12px; }
 .flex { flex: 1; }
 
-.editor { display: grid; height: 100vh; grid-template-rows: 50px 68px 1fr; }
+.editor { display: grid; height: 100vh; grid-template-rows: 50px 68px 1fr auto; }
 
 /* ---- Header ---- */
 .header { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
 .logo { font-weight: 800; letter-spacing: .3px; color: var(--accent); }
 .proj { font-size: 15px; font-weight: 600; background: transparent; border: 1px solid transparent; padding: 4px 6px; border-radius: 6px; width: 240px; }
 .proj:hover, .proj:focus { border-color: var(--line); outline: none; }
-.time { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; min-width: 120px; text-align: center; }
-.time small { color: var(--muted); font-weight: 400; font-size: 13px; }
 .help-link { color: var(--muted); }
 
 .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
@@ -45,7 +45,6 @@ button, input { font: inherit; color: inherit; }
 .tb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 78px; height: 58px; border-radius: 10px; background: transparent; border: 1px solid transparent; font-size: 12px; cursor: pointer; flex: none; }
 .tb:hover { background: var(--panel2); border-color: var(--line); }
 .tb:disabled { opacity: .4; cursor: default; background: transparent; border-color: transparent; }
-.tb.play { background: var(--accent); color: #0b0c0f; font-weight: 600; }
 .tb-sep { width: 1px; height: 40px; background: var(--line); margin: 0 6px; flex: none; }
 .tb-hint { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; max-width: 300px; }
 
@@ -64,7 +63,10 @@ button, input { font: inherit; color: inherit; }
 .ruler-row { display: flex; position: sticky; top: 0; z-index: 6; height: 44px; }
 .corner { position: sticky; left: 0; z-index: 7; flex: none; background: var(--panel); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 4px; padding: 0 8px; }
 .corner .btn { padding: 3px 9px; }
-.ruler { position: relative; flex: none; height: 100%; background: var(--panel); border-bottom: 1px solid var(--line); cursor: pointer; overflow: hidden; }
+.ruler { position: relative; flex: none; height: 100%; background: var(--panel); border-bottom: 1px solid var(--line); cursor: text; overflow: hidden; touch-action: none; }
+/* The time selection: yellow, in the ruler and lightly over the rows. */
+.sel-band { position: absolute; top: 0; bottom: 0; background: rgba(255, 209, 102, .3); border-left: 2px solid var(--sel); border-right: 2px solid var(--sel); pointer-events: none; }
+.sel-tint { position: absolute; top: 44px; background: rgba(255, 209, 102, .1); border-left: 1px solid rgba(255, 209, 102, .6); border-right: 1px solid rgba(255, 209, 102, .6); pointer-events: none; z-index: 3; }
 .tick { position: absolute; top: 0; height: 18px; border-left: 1px solid var(--line); font-size: 10px; color: var(--muted); padding-left: 3px; pointer-events: none; font-variant-numeric: tabular-nums; }
 .tick.minor { height: 7px; }
 .ph-head { position: absolute; top: 0; width: 0; height: 0; margin-left: -7px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid #fff; pointer-events: none; }
@@ -85,14 +87,41 @@ button, input { font: inherit; color: inherit; }
 .clip { cursor: grab; touch-action: none; }
 .clip.sel { outline: 2px solid #fff; outline-offset: 1px; z-index: 2; }
 .clip-fades { position: absolute; left: 0; top: 18px; pointer-events: none; }
-.h-trim { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 3; }
-.h-trim.l { left: 0; }
-.h-trim.r { right: 0; }
-.h-trim:hover, .clip.sel .h-trim { background: rgba(255, 255, 255, .22); }
-.h-fade { position: absolute; top: 12px; width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 2px solid #111; cursor: ew-resize; z-index: 4; opacity: 0; }
-.h-fade.l { margin-left: -6px; }
-.h-fade.r { margin-right: -6px; }
-.clip:hover .h-fade, .clip.sel .h-fade { opacity: 1; }
+/* Clip hot spots (Timeline.tsx, `zone`): the pointer shows what a drag will do.
+   Trim = the browser's ↔ pointer; fades = a small ramp drawn here (no outside files). */
+.clip[data-zone='trimStart'], .clip[data-zone='trimEnd'] { cursor: ew-resize; }
+.clip[data-zone='fadeIn'] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 21L21 3v18z' fill='white' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") 12 12, ew-resize; }
+.clip[data-zone='fadeOut'] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 3l19 18H3z' fill='white' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") 12 12, ew-resize; }
+.edge { position: absolute; top: 0; bottom: 0; width: 3px; pointer-events: none; z-index: 3; }
+.edge.l { left: 0; }
+.edge.r { right: 0; }
+.clip[data-zone='trimStart'] .edge.l, .clip[data-zone='trimEnd'] .edge.r { background: rgba(255, 255, 255, .6); }
+.fade-line { position: absolute; top: 18px; bottom: 0; width: 1px; margin-left: -1px; background: rgba(255, 255, 255, .45); pointer-events: none; z-index: 3; }
+.clip.sel .fade-line { background: rgba(255, 255, 255, .7); }
+.clip[data-zone='fadeIn'] .fade-line.in, .clip[data-zone='fadeOut'] .fade-line.out { background: #fff; width: 2px; }
+
+/* ---- Transport bar (under the timeline): REAPER-like buttons, the clock as its own display ---- */
+.transport { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); min-width: 0; }
+.tk { width: 42px; height: 36px; display: grid; place-items: center; border-radius: 7px; cursor: pointer; color: var(--text);
+  background: linear-gradient(#383b44, #2a2d34); border: 1px solid #4a4e59; box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 2px 3px rgba(0, 0, 0, .5); touch-action: none; flex: none; }
+.tk:hover { filter: brightness(1.15); }
+.tk:active, .tk.held { background: linear-gradient(#24262c, #2e3138); box-shadow: 0 1px 3px rgba(0, 0, 0, .6) inset; }
+.tk:disabled { opacity: .4; cursor: default; filter: none; }
+.tk.on { color: var(--sel); border-color: var(--sel); background: linear-gradient(#24262c, #2e3138);
+  box-shadow: 0 0 8px rgba(255, 209, 102, .45), 0 1px 3px rgba(0, 0, 0, .6) inset; }
+.tk-group { display: flex; }
+.tk-group .tk { border-radius: 0; margin-left: -1px; width: 40px; }
+.tk-group .tk:first-child { border-radius: 9px 0 0 9px; margin-left: 0; }
+.tk-group .tk:last-child { border-radius: 0 9px 9px 0; }
+.tk.round { border-radius: 50%; width: 40px; height: 40px; }
+.tk.round.play { width: 48px; height: 48px; background: linear-gradient(#5d97ff, #3f78e6); color: #0b0c0f; border-color: #2f62c4; }
+.tk.round.play.live { background: linear-gradient(var(--live), #22a85f); border-color: #1b8a4d; }
+.clock { margin-left: 4px; flex: 0 1 560px; min-width: 220px; display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 44px; padding: 0 18px;
+  border-radius: 9px; background: #0c0d10; border: 1px solid #4a4e59; box-shadow: 0 2px 6px rgba(0, 0, 0, .7) inset; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock-time { font-size: 24px; font-weight: 700; color: #e6ecff; letter-spacing: .5px; }
+.clock-of { color: var(--muted); font-weight: 500; font-size: 18px; }
+.clock-state { color: var(--muted); font-size: 14px; }
+.clock-state.live { color: var(--live); }
 
 /* ---- Dialogs and messages ---- */
 .dlg-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: grid; place-items: center; z-index: 50; }

@@ -1,8 +1,10 @@
 // The Editor (docs/design/editor.md, option A), being built in pieces (docs/design/build-plan.md).
 // Piece 1: sign in with Google, pick a song from Drive, see its waveform, play it, move the playhead.
 // Piece 2: pick a clip; trim, move, split, delete; fades; unlimited undo/redo.
+// After piece 2 (2026-12-02): the transport bar, time selection + loop, REAPER-style fade handles.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { glideSpeed, type TimeRange } from '../audio/loop';
 import { computePeaks, type Peaks } from '../audio/peaks';
 import { decodeSong, Playback } from '../audio/playback';
 import { downloadFile, DriveError, loadGoogle, pickFile, signIn, signOut, type Session } from '../google/google';
@@ -22,10 +24,10 @@ import {
   type Project,
 } from '../project/project';
 import FadeDialog from './FadeDialog';
-import { formatTime } from './format';
 import { finishDrag, preview, record, redo, startHistory, undo, type History } from './history';
 import { Icon } from './icons';
 import Timeline, { HEAD_WIDTH, type DragKind } from './Timeline';
+import Transport from './Transport';
 
 /** What's held for each song while it's open: its file (for saving later), audio and waveform. */
 interface LoadedSong {
@@ -79,7 +81,15 @@ export default function EditorApp() {
   const [zoom, setZoom] = useState(10);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
+  /** The time selection, dragged in the ruler (not part of the project or of undo). */
+  const [selection, setSelection] = useState<TimeRange | null>(null);
+  const [loop, setLoop] = useState(false);
+  const [gliding, setGliding] = useState<-1 | 0 | 1>(0);
   const playback = useRef(new Playback());
+  /** Where play last started: Stop sends the playhead back here. */
+  const playFrom = useRef(0);
+  /** True while the time selection is being dragged (the loop is updated once the drag ends). */
+  const selecting = useRef(false);
   const main = useRef<HTMLDivElement>(null);
   /** The project when the current drag began (null when not dragging). */
   const dragBefore = useRef<Project | null>(null);
@@ -104,12 +114,18 @@ export default function EditorApp() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // What Play loops: the selection, when Loop is on.
+  const loopRange = loop ? selection : null;
+  const loopRef = useRef(loopRange);
+  loopRef.current = loopRange;
+
   // Move the playhead along with the sound while playing.
   useEffect(() => {
     const p = playback.current;
     p.onEnded = () => {
       setPlaying(false);
-      setPosition(p.position());
+      p.seek(playFrom.current);
+      setPosition(playFrom.current);
     };
     if (!playing) return;
     let frame = 0;
@@ -127,10 +143,15 @@ export default function EditorApp() {
   const replayIfPlaying = useCallback(
     (next: Project) => {
       const p = playback.current;
-      if (p.isPlaying) void p.play(next, decoded(), p.position());
+      if (p.isPlaying) void p.play(next, decoded(), p.position(), loopRef.current);
     },
     [decoded],
   );
+
+  // Turning Loop on or off, or a new selection, is heard right away (once a selection drag ends).
+  useEffect(() => {
+    if (!selecting.current) replayIfPlaying(projectRef.current);
+  }, [loopRange, replayIfPlaying]);
 
   // Clip edits (not drags in progress, not the name) are heard right away.
   const clips = project.clips;
@@ -175,7 +196,9 @@ export default function EditorApp() {
     playback.current.seek(0);
     setPlaying(false);
     setPosition(0);
+    playFrom.current = 0;
     setSelectedId(null);
+    setSelection(null);
     const placed = withOnlySong(projectRef.current, { name, driveId, duration: audio.duration });
     // A new song starts a new undo list (the old song's audio is let go, so its edits can't come back).
     setHistory(startHistory(placed));
@@ -205,29 +228,81 @@ export default function EditorApp() {
     };
   });
 
+  /** Play, or Stop: stopping sends the playhead back to where play started (like REAPER). */
   const togglePlay = useCallback(async () => {
     const p = playback.current;
     if (p.isPlaying) {
       p.pause();
+      p.seek(playFrom.current);
       setPlaying(false);
-      setPosition(p.position());
+      setPosition(playFrom.current);
       return;
     }
     if (project.clips.length === 0) return;
-    await p.play(project, decoded(), p.position());
+    const from = p.position() >= mixLength(project) ? 0 : p.position();
+    playFrom.current = from;
+    await p.play(project, decoded(), from, loopRange);
     setPlaying(true);
-  }, [project, decoded]);
+  }, [project, decoded, loopRange]);
 
+  /** Moves the playhead; while playing, play carries on from there (and Stop comes back there). */
   const seek = useCallback(
     (to: number) => {
       const p = playback.current;
-      const spot = Math.min(to, mixLength(project));
-      if (p.isPlaying) void p.play(project, decoded(), spot);
+      const spot = Math.max(0, Math.min(to, mixLength(project)));
+      playFrom.current = spot;
+      if (p.isPlaying) void p.play(project, decoded(), spot, loopRange);
       else p.seek(spot);
       setPosition(spot);
     },
-    [project, decoded],
+    [project, decoded, loopRange],
   );
+
+  // ---------- Rewind / fast forward (while the button is held) ----------
+
+  const glide = useRef<{ began: number; last: number; resume: boolean; frame: number } | null>(null);
+
+  const startGlide = useCallback(
+    (direction: -1 | 1) => {
+      if (glide.current || project.clips.length === 0) return;
+      const p = playback.current;
+      const resume = p.isPlaying;
+      if (resume) {
+        p.pause();
+        setPlaying(false);
+      }
+      const now = performance.now();
+      const g = { began: now, last: now, resume, frame: 0 };
+      glide.current = g;
+      setGliding(direction);
+      const end = mixLength(project);
+      const step = (t: number) => {
+        const held = (t - g.began) / 1000;
+        const by = direction * glideSpeed(held) * Math.max(0, (t - g.last) / 1000);
+        const spot = Math.max(0, Math.min(end, p.position() + by));
+        g.last = t;
+        p.seek(spot);
+        setPosition(spot);
+        g.frame = requestAnimationFrame(step);
+      };
+      g.frame = requestAnimationFrame(step);
+    },
+    [project],
+  );
+
+  const endGlide = useCallback(() => {
+    const g = glide.current;
+    if (!g) return;
+    cancelAnimationFrame(g.frame);
+    glide.current = null;
+    setGliding(0);
+    const p = playback.current;
+    playFrom.current = p.position();
+    if (g.resume) {
+      void p.play(projectRef.current, decoded(), p.position(), loopRef.current);
+      setPlaying(true);
+    }
+  }, [decoded]);
 
   // ---------- Editing tools ----------
 
@@ -263,10 +338,13 @@ export default function EditorApp() {
     setFading(selected);
   }, [selected]);
 
+  const hasSong = project.songs.length > 0;
+
   const undoEdit = useCallback(() => setHistory((h) => keepTitle(undo(h), h)), []);
   const redoEdit = useCallback(() => setHistory((h) => keepTitle(redo(h), h)), []);
 
-  // Keys: Space = play/pause, Delete = delete, Ctrl+Z = undo, Ctrl+Y or Ctrl+Shift+Z = redo.
+  // Keys: Space = play/stop, W = back to start, S = split, Esc = clear the time selection,
+  // Delete = delete, Ctrl+Z = undo, Ctrl+Y or Ctrl+Shift+Z = redo.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
@@ -288,18 +366,25 @@ export default function EditorApp() {
       } else if (!ctrl && (event.key === 'Delete' || event.key === 'Backspace') && selected) {
         event.preventDefault();
         remove();
+      } else if (!ctrl && !event.altKey && key === 'w' && hasSong) {
+        seek(0);
+      } else if (!ctrl && !event.altKey && key === 's' && hasSong) {
+        split();
+      } else if (event.key === 'Escape') {
+        setSelection(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlay, undoEdit, redoEdit, remove, selected, fading]);
+  }, [togglePlay, undoEdit, redoEdit, remove, selected, fading, seek, split, hasSong]);
 
-  const hasSong = project.songs.length > 0;
   const peaks = new Map([...songs].map(([id, s]) => [id, s.peaks]));
   const songName = (clip: Clip) => project.songs.find((s) => s.id === clip.songId)?.name ?? '';
 
   return (
-    <div className="editor">
+    // Toolbar and transport buttons never keep keyboard focus, so Space always means Play / Stop
+    // (a focused button would answer Space with its own click).
+    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk') && e.preventDefault()}>
       <header className="header">
         <span className="logo">GPSdance</span>
         <input
@@ -317,9 +402,6 @@ export default function EditorApp() {
         <button type="button" className="btn" onClick={redoEdit} disabled={history.future.length === 0} title="Redo (Ctrl+Y)">
           <Icon name="redo" size={16} /> Redo
         </button>
-        <span className="time">
-          {formatTime(position, true)} <small>/ {formatTime(mixLength(project))}</small>
-        </span>
         <span className="flex" />
         {session ? (
           <>
@@ -343,16 +425,11 @@ export default function EditorApp() {
       </header>
 
       <div className="toolbar">
-        <button type="button" className="tb play" onClick={() => void togglePlay()} disabled={!hasSong}>
-          <Icon name={playing ? 'pause' : 'play'} />
-          <span>{playing ? 'Pause' : 'Play'}</span>
-        </button>
-        <span className="tb-sep" />
         <button type="button" className="tb" onClick={() => session && addSong(session)} disabled={!session || !!busy}>
           <Icon name="add" />
           <span>Add song</span>
         </button>
-        <button type="button" className="tb" onClick={split} disabled={!hasSong} title="Cut the song at the playhead">
+        <button type="button" className="tb" onClick={split} disabled={!hasSong} title="Cut the song at the playhead (S)">
           <Icon name="split" />
           <span>Split</span>
         </button>
@@ -369,8 +446,8 @@ export default function EditorApp() {
           {!hasSong
             ? ''
             : selected
-              ? `${songName(selected)} is picked. Drag its edges to trim, the white dots to fade.`
-              : 'Click a song to pick it. Space = play/pause.'}
+              ? `${songName(selected)} is picked. Drag its sides to trim; drag a top corner (or a fade's white line) to fade.`
+              : 'Click a song to pick it. Drag in the ruler to select time.'}
         </span>
       </div>
 
@@ -381,9 +458,14 @@ export default function EditorApp() {
             peaks={peaks}
             pixelsPerSecond={zoom}
             position={position}
-            playing={playing}
+            follow={playing || gliding !== 0}
+            selection={selection}
             selectedId={selected?.id ?? null}
             onSeek={seek}
+            onSelectTime={(range, done) => {
+              selecting.current = !done;
+              setSelection(range);
+            }}
             onZoom={(factor) => setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)))}
             onSelect={setSelectedId}
             onDragStart={() => {
@@ -439,6 +521,21 @@ export default function EditorApp() {
           </div>
         )}
       </main>
+
+      <Transport
+        enabled={hasSong}
+        playing={playing}
+        gliding={gliding}
+        loop={loop}
+        hasSelection={!!selection}
+        position={position}
+        length={mixLength(project)}
+        onToStart={() => seek(0)}
+        onPlay={() => void togglePlay()}
+        onGlide={startGlide}
+        onGlideEnd={endGlide}
+        onLoop={() => setLoop((on) => !on)}
+      />
 
       {fading && (
         <FadeDialog

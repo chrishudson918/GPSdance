@@ -1,11 +1,14 @@
 // The timeline (option A, docs/design/editor.md): a time ruler on top, one row per song with its
 // name beside it, the song's clips drawn as waveforms, and the playhead.
 //
-// Mouse: click the ruler or an empty part of a row to move the playhead. Click a clip to pick it
-// (and move the playhead there); drag it to move it, drag its edges to trim, drag the white dots at
-// its top corners to fade. The Editor turns drags into edits (EditorApp.tsx, `dragTo`).
+// Mouse: click the ruler or an empty part of a row to move the playhead; drag in the ruler to
+// select time (for Loop). Click a clip to pick it (and move the playhead there). On a clip, like
+// REAPER (decided 2026-12-02): drag a top corner inward to make a fade, drag a fade's faint white
+// line to change its length, drag a side to trim, drag anywhere else (fades included) to move.
+// The pointer shows which one a drag will do. The Editor turns drags into edits (EditorApp.tsx).
 
-import { memo, useEffect, useRef, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
+import type { TimeRange } from '../audio/loop';
 import { peakBetween, type Peaks } from '../audio/peaks';
 import { clipLength, mixLength, type Clip, type Project, type Song } from '../project/project';
 import { formatTime, rulerStep } from './format';
@@ -17,6 +20,10 @@ const CLIP_TOP = 18; // the colored name bar on each clip
 const TILE_WIDTH = 2048;
 /** A press that moves less than this many pixels is a click, not a drag. */
 const DRAG_START = 3;
+/** Clip hot spots, in pixels: the top corners (fades), the sides (trim), around a fade's line. */
+const CORNER = 14;
+const SIDE = 8;
+const FADE_LINE = 5;
 
 /** Bright song colors on the dark background (option A). */
 export const SONG_COLORS = ['#4f8cff', '#ff9f43', '#2ed47a', '#c86bfa', '#ff5e7e', '#22c7d6'];
@@ -30,9 +37,14 @@ interface Props {
   /** Zoom: pixels per second of the mix. */
   pixelsPerSecond: number;
   position: number;
-  playing: boolean;
+  /** Keep the playhead in view (while playing or rewinding / fast forwarding). */
+  follow: boolean;
+  /** The time selection, if any. */
+  selection: TimeRange | null;
   selectedId: string | null;
   onSeek: (seconds: number) => void;
+  /** A time selection being dragged in the ruler; `done` once the mouse is let go. */
+  onSelectTime: (range: TimeRange, done: boolean) => void;
   onZoom: (factor: number) => void;
   onSelect: (clipId: string | null) => void;
   onDragStart: () => void;
@@ -42,8 +54,10 @@ interface Props {
 }
 
 export default function Timeline(props: Props) {
-  const { project, peaks, pixelsPerSecond: pps, position, playing, selectedId, onSeek, onZoom, onSelect } = props;
+  const { project, peaks, pixelsPerSecond: pps, position, follow, selection, selectedId, onSeek, onZoom, onSelect } = props;
   const scroller = useRef<HTMLDivElement>(null);
+  /** A press in the ruler: a click moves the playhead, a drag selects time. */
+  const rulerPress = useRef<{ x0: number; t0: number; moved: boolean } | null>(null);
   const end = mixLength(project);
   // A minute of empty space after the mix, and at least the width of the screen.
   const viewWidth = (scroller.current?.clientWidth ?? 1000) - HEAD_WIDTH;
@@ -53,11 +67,38 @@ export default function Timeline(props: Props) {
   // While playing, keep the playhead in view: when it reaches the right edge, page forward.
   useEffect(() => {
     const el = scroller.current;
-    if (!el || !playing) return;
+    if (!el || !follow) return;
     const x = position * pps;
     const visible = el.clientWidth - HEAD_WIDTH;
     if (x > el.scrollLeft + visible - 40 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 40);
-  }, [position, playing, pps]);
+  }, [position, follow, pps]);
+
+  const timeAt = (event: PointerEvent<HTMLElement>) =>
+    Math.max(0, (event.clientX - event.currentTarget.getBoundingClientRect().left) / pps);
+
+  function rulerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    rulerPress.current = { x0: event.clientX, t0: timeAt(event), moved: false };
+  }
+
+  function rulerMove(event: PointerEvent<HTMLDivElement>) {
+    const press = rulerPress.current;
+    if (!press) return;
+    if (!press.moved && Math.abs(event.clientX - press.x0) < DRAG_START) return;
+    press.moved = true;
+    const t = timeAt(event);
+    props.onSelectTime({ start: Math.min(press.t0, t), end: Math.max(press.t0, t) }, false);
+  }
+
+  function rulerUp(event: PointerEvent<HTMLDivElement>) {
+    const press = rulerPress.current;
+    if (!press) return;
+    rulerPress.current = null;
+    if (!press.moved) return onSeek(press.t0);
+    const t = timeAt(event);
+    props.onSelectTime({ start: Math.min(press.t0, t), end: Math.max(press.t0, t) }, true);
+  }
 
   function seekFromClick(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -78,7 +119,18 @@ export default function Timeline(props: Props) {
             </button>
             <span className="muted small">Zoom</span>
           </div>
-          <div className="ruler" style={{ width }} onPointerDown={seekFromClick}>
+          <div
+            className="ruler"
+            style={{ width }}
+            onPointerDown={rulerDown}
+            onPointerMove={rulerMove}
+            onPointerUp={rulerUp}
+            onPointerCancel={rulerUp}
+            title="Click to move the playhead, drag to select time"
+          >
+            {selection && (
+              <div className="sel-band" style={{ left: selection.start * pps, width: (selection.end - selection.start) * pps }} />
+            )}
             <Ruler total={total} pps={pps} />
             <div className="ph-head" style={{ left: position * pps }} />
           </div>
@@ -119,6 +171,16 @@ export default function Timeline(props: Props) {
           </div>
         ))}
 
+        {selection && (
+          <div
+            className="sel-tint"
+            style={{
+              left: HEAD_WIDTH + selection.start * pps,
+              width: (selection.end - selection.start) * pps,
+              height: project.songs.length * (ROW_HEIGHT + 1),
+            }}
+          />
+        )}
         <div
           className="ph-line"
           style={{ left: HEAD_WIDTH + position * pps, height: project.songs.length * (ROW_HEIGHT + 1) }}
@@ -156,16 +218,34 @@ interface ClipProps {
 
 function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipProps) {
   const drag = useRef<{ kind: DragKind; x0: number; moved: boolean } | null>(null);
+  /** What a drag from under the pointer would do (sets the pointer's look). */
+  const [hover, setHover] = useState<DragKind>('move');
   const width = Math.max(4, clipLength(clip) * pps);
   const height = ROW_HEIGHT - 8 - 2 - CLIP_TOP;
   const fadeIn = clip.fadeIn * pps;
   const fadeOut = clip.fadeOut * pps;
 
+  /** Which part of the clip is under the pointer. */
+  function zone(event: PointerEvent<HTMLDivElement>): DragKind {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const w = rect.width;
+    if (y < CLIP_TOP + 2 && x < Math.min(CORNER, w / 2)) return 'fadeIn';
+    if (y < CLIP_TOP + 2 && x > w - Math.min(CORNER, w / 2)) return 'fadeOut';
+    if (x < SIDE) return 'trimStart';
+    if (x > w - SIDE) return 'trimEnd';
+    if (fadeIn > 0 && Math.abs(x - fadeIn) <= FADE_LINE) return 'fadeIn';
+    if (fadeOut > 0 && Math.abs(x - (w - fadeOut)) <= FADE_LINE) return 'fadeOut';
+    return 'move';
+  }
+
   function down(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.stopPropagation(); // not a click on the empty row
-    const handle = (event.target as HTMLElement).closest<HTMLElement>('[data-drag]')?.dataset.drag as DragKind | undefined;
-    drag.current = { kind: handle ?? 'move', x0: event.clientX, moved: false };
+    const kind = zone(event);
+    setHover(kind);
+    drag.current = { kind, x0: event.clientX, moved: false };
     event.currentTarget.setPointerCapture(event.pointerId);
     timeline.onSelect(clip.id);
     timeline.onDragStart();
@@ -173,7 +253,11 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      const kind = zone(event);
+      if (kind !== hover) setHover(kind);
+      return;
+    }
     const dx = event.clientX - d.x0;
     if (!d.moved && Math.abs(dx) < DRAG_START) return;
     d.moved = true;
@@ -195,11 +279,13 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
   return (
     <div
       className={selected ? 'clip sel' : 'clip'}
+      data-zone={hover}
       style={{ left: clip.start * pps, width, ['--c' as string]: color }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
+      onPointerLeave={() => !drag.current && setHover('move')}
     >
       <div className="clip-top">
         <span>{song.name}</span>
@@ -219,10 +305,11 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
           </>
         )}
       </svg>
-      <div className="h-trim l" data-drag="trimStart" title="Drag to trim the start" />
-      <div className="h-trim r" data-drag="trimEnd" title="Drag to trim the end" />
-      <div className="h-fade l" data-drag="fadeIn" style={{ left: fadeIn }} title="Drag to fade in" />
-      <div className="h-fade r" data-drag="fadeOut" style={{ right: fadeOut }} title="Drag to fade out" />
+      {/* The faint white line where each fade ends: drag it to change the fade's length. */}
+      {fadeIn > 0 && <div className="fade-line in" style={{ left: fadeIn }} />}
+      {fadeOut > 0 && <div className="fade-line out" style={{ left: width - fadeOut }} />}
+      <div className="edge l" />
+      <div className="edge r" />
     </div>
   );
 }
