@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBpm, formatPlace, gridDensity, gridPlace, gridStep, snapToGrid, tidyBpm, typedBpm } from './grid';
+import { addTap, formatBpm, formatPlace, gridDensity, gridPlace, gridStep, snapToGrid, tapBpm, tidyBpm, typedBpm } from './grid';
 
 describe('the grid', () => {
   it('spaces lines by the grid size: 1/4 is a beat', () => {
@@ -51,5 +51,34 @@ describe('the grid', () => {
     expect(gridDensity(120, '1/4', 10)).toEqual({ step: null, beat: false, labelEvery: 2 });
     // 100 px a second: 1/16 lines 12.5 px apart are drawn, every measure labeled.
     expect(gridDensity(120, '1/16', 100)).toEqual({ step: 0.125, beat: true, labelEvery: 1 });
+  });
+});
+
+describe('tap tempo', () => {
+  const tapsEvery = (ms: number, count: number, from = 0) => {
+    let taps: number[] = [];
+    for (let i = 0; i < count; i++) taps = addTap(taps, from + i * ms);
+    return taps;
+  };
+
+  it('needs 4 taps, then gives a whole-number BPM', () => {
+    expect(tapBpm(tapsEvery(500, 3))).toBeNull();
+    expect(tapBpm(tapsEvery(500, 4))).toBe(120);
+    expect(tapBpm([0, 480, 990, 1452])).toBe(124); // uneven taps average out
+  });
+
+  it('starts a new count after a 2-second pause', () => {
+    const taps = addTap(tapsEvery(500, 6), 2500 + 2100);
+    expect(taps).toEqual([4600]);
+  });
+
+  it('keeps only the latest 16 taps', () => {
+    const taps = [...tapsEvery(600, 20)];
+    expect(taps).toHaveLength(16);
+    expect(tapBpm(taps)).toBe(100);
+  });
+
+  it('gives nothing outside 40-250 BPM', () => {
+    expect(tapBpm(tapsEvery(200, 5))).toBeNull(); // 300 BPM
   });
 });

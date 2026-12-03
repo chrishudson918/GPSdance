@@ -25,7 +25,13 @@ Interviewed and mocked up 2026-12-02 (`/mockups/bpm-grid/`). Code: [grid.ts](../
 - **The BPM is found when a song is opened** ("Finding BPM…" for a couple of seconds) and becomes **the project's BPM**. Stored twice: the project's BPM (`Project.bpm`, the grid) and the song's own found BPM (`Song.bpm`), so step 2 can decide what a second song at another BPM does without changing the file.
 - **One grid for the project, like REAPER:** measure 1 starts at 0:00, 4/4 only. The song usually doesn't start on its "1", so **the user trims its start to the "1" and lines it up with a measure line** (Snap helps). The app doesn't guess the "1".
 - **The grid follows Speed:** 120 BPM at 80% = grid lines at 96 BPM, so the lines stay on the music.
-- **BPM chip** on its own line under the Speed slider ("♩ 120 BPM"): the BPM found. It doesn't move with Speed. **Click it to type a fix** (40-250; anything else changes nothing); a fix sets the song's and the project's BPM and is one undo step. Rows are 110 px tall for the fourth line.
+- **BPM chip** on its own line under the Speed slider ("♩ 120 BPM"): the BPM found. It doesn't move with Speed. **Click it to open the BPM window** (below); a new BPM sets the song's and the project's BPM and is one undo step. Rows are 110 px tall for the fourth line.
+- **BPM window** (mockup `/mockups/bpm-tap/`, option A, picked 2026-12-02; [BpmDialog.tsx](../../src/editor/BpmDialog.tsx)): a dialog in the middle of the screen. Opening it stops the Editor's playback.
+  - **Mini player:** Play / Pause and a timeline that follows playback and can be dragged. It plays the **whole song file at 100%** (trims, Speed and censors don't apply), so a tap gives the song's own BPM.
+  - **Tap:** a big button (or the T key) beside a large BPM readout. The BPM shows after 4 taps, as a **whole number**, from the average gap of the latest 16 taps; a 2-second pause starts a new count. Outside 40-250 shows nothing.
+  - **Or type it:** 40-250, one decimal kept; typed text wins over taps until the next tap. "Now:" shows the current BPM.
+  - **Nothing changes until "Use this BPM"** (Enter works too); Cancel, Esc or clicking outside closes it unchanged. Space plays / pauses the mini player.
+- **Grid lines are drawn over the waveforms too** (2026-12-02, the user: that's where they help find the "1"), under the playhead and selection; clicks go through them.
 - **Ruler:** the time on top, measure numbers below. **Clock:** the measure before the time, like REAPER (`4.3.00` = measure 4, beat 3, hundredths of a beat).
 - **Snap:** a toolbar button with a **magnet**, **off by default**, and the grid size as four buttons **1/2 · 1/4 · 1/8 · 1/16** (1/4 = a beat). With Snap on: moving a piece (its left edge), trimming either edge, clicking the ruler and dragging a time selection land on grid lines. Censor edges and fades don't snap. Snap and the grid size are view settings: not saved, not undo steps.
 - **Click track:** a metronome button by the clock, with a small click-volume slider; a high click on each measure's first beat, a lower one on the other beats. A bright square-wave beep; the slider starts at 80% and reaches full volume at the top (made much louder 2026-12-02 at the user's request). **Listening only:** off when the app opens, not saved, never in the export.
@@ -97,11 +103,12 @@ The user's picks; mockup option B of `/mockups/zoom/`. A view setting: not saved
 - **Shift + wheel** moves sideways (the browser's own behavior). **The wheel over the song headers** (or the corner above them) scrolls up and down between songs.
 - **Ctrl + wheel** makes all song rows taller or shorter together, from 110 px (the header needs it) up to the view's height, keeping the spot under the mouse still. It also catches a laptop trackpad's pinch, so a pinch changes row height, not time.
 - **Toolbar, after Grid:** Zoom out, Zoom in (around the playhead, like the wheel) and **Fit selection**: the selected time fills the width (3% margin each side) and the songs with audio inside it fill the height, scrolled to the first. Greyed out with no time selection. Opening a song fits it to the width and sets rows back to 110 px.
+- **The view follows the playhead:** while playing it pages forward at the right edge; when the playhead jumps off screen (W, Stop, a Speed change) the view scrolls to it, at the same zoom (the user, 2026-12-02). Zooming alone doesn't jump to it.
 - Code: the math in [zoom.ts](../../src/editor/zoom.ts) (tested), the wheel and scrolling in [Timeline.tsx](../../src/editor/Timeline.tsx).
 
 ### Keys
 
-Space play/stop · W back to start · ← / → held = rewind / fast forward · L loop on/off · S split · C censor · Esc clear the time selection · Delete/Backspace delete the picked piece (or the picked censor) · Ctrl+Z undo · Ctrl+Y or Ctrl+Shift+Z redo.
+Space play/stop (in the BPM window: its mini player; T taps) · W back to start · ← / → held = rewind / fast forward · L loop on/off · S split · C censor · Esc clear the time selection · Delete/Backspace delete the picked piece (or the picked censor) · Ctrl+Z undo · Ctrl+Y or Ctrl+Shift+Z redo.
 
 Code: the edits are pure functions in [project.ts](../../src/project/project.ts); undo is [history.ts](../../src/editor/history.ts); the loop rule is [loop.ts](../../src/audio/loop.ts); playback is [playback.ts](../../src/audio/playback.ts); the bottom bar is [Transport.tsx](../../src/editor/Transport.tsx).
 

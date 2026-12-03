@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BPM window mockup · GPSdance</title>
+<!-- Mockup (2026-12-02): clicking the BPM chip under a song's Speed slider opens a small window to set
+     the song's BPM. The user's picks from the interview:
+     - A mini player: Play / Pause and a timeline that follows playback and can be dragged.
+       It plays the whole song file at 100% (trims, Speed and censors don't apply), so a tap gives
+       the song's own BPM; the grid still follows Speed as before.
+     - A large, easy-to-hit Tap button. Taps show a live BPM, rounded to a whole number.
+       Nothing changes until "Use this BPM" (one undo step). Typing a BPM still works.
+     - Defaults to check: a 2-second pause starts a new count; a BPM shows after 4 taps;
+       T taps, Space plays/pauses the mini player.
+     The options below differ only in layout. The "song" is a made-up beat at 124 BPM. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --sel:#ffd166;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing:border-box; } html, body { margin:0; }
+  body { background:var(--bg); color:var(--text); font-size:14px; min-height:100vh; }
+  button, input { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:12px; flex-wrap:wrap; }
+  .pick span { color:var(--muted); }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:4px 9px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+
+  /* A song row, as in the Editor (only the header is real here). */
+  .stage { position:relative; margin:16px 12px; height:520px; border:1px solid var(--line); background:var(--lane2); }
+  .rowhead { position:absolute; left:0; top:0; width:260px; height:110px; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+  .name { display:flex; align-items:center; gap:7px; font-weight:600; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#4f8cff; }
+  .fake { height:18px; border-radius:4px; background:var(--panel2); opacity:.7; }
+  .chip { align-self:flex-start; margin-left:24px; height:21px; padding:0 7px 0 5px; border-radius:6px; background:var(--panel2); border:1px solid var(--line); font-size:12px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+  .chip:hover, .chip.open { border-color:var(--accent); }
+  .lane { position:absolute; left:261px; right:0; top:0; height:110px; border-bottom:1px solid var(--line); }
+  .lane .clip { position:absolute; left:8px; right:30%; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, #4f8cff 22%, #1c1e23); border:1px solid #2f5bb0; }
+  .hint { position:absolute; left:280px; top:130px; color:var(--muted); font-size:13px; }
+
+  /* The BPM window */
+  .back { position:absolute; inset:0; background:rgba(0,0,0,.5); display:none; }
+  .win { position:absolute; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 40px rgba(0,0,0,.5); display:none; }
+  .win h3 { margin:0; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .win h3 .x { margin-left:auto; background:none; border:0; color:var(--muted); font-size:20px; cursor:pointer; line-height:1; }
+  .player { display:flex; align-items:center; gap:10px; }
+  .play { width:40px; height:40px; flex:none; border-radius:50%; border:0; background:var(--accent); color:#0b0c0f; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .play svg { width:16px; height:16px; }
+  .time { font-variant-numeric:tabular-nums; font-size:12px; color:var(--muted); white-space:nowrap; }
+  input[type=range] { flex:1; accent-color:var(--accent); min-width:0; }
+  .tap { border:2px solid var(--accent); background:color-mix(in srgb, var(--accent) 16%, var(--panel2)); border-radius:14px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; user-select:none; transition:background .06s; }
+  .tap.hit { background:color-mix(in srgb, var(--accent) 55%, var(--panel2)); }
+  .tap b { font-size:20px; letter-spacing:.04em; }
+  .tap small { color:var(--muted); font-size:12px; }
+  .readout { text-align:center; }
+  .readout .big { font-size:40px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .readout .sub { color:var(--muted); font-size:12px; }
+  .row2 { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .row2 input { width:64px; padding:4px 6px; border-radius:6px; background:var(--panel2); border:1px solid var(--line); text-align:right; }
+  .btns { display:flex; gap:8px; justify-content:flex-end; }
+  .btn { padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel2); cursor:pointer; }
+  .btn.primary { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+  .btn:disabled { opacity:.4; cursor:default; }
+
+  /* A: a dialog in the middle of the screen */
+  .optA .back { display:block; }
+  .optA .win { display:grid; gap:14px; left:50%; top:50%; transform:translate(-50%,-50%); width:440px; padding:16px 18px; }
+  .optA .tapline { display:grid; grid-template-columns:1fr 130px; gap:14px; align-items:center; }
+  .optA .tap { height:130px; }
+
+  /* B: a small window next to the BPM chip */
+  .optB .win { display:grid; gap:12px; left:120px; top:100px; width:360px; padding:14px 16px; }
+  .optB .win::before { content:''; position:absolute; top:-7px; left:24px; width:12px; height:12px; background:var(--panel); border-left:1px solid var(--line); border-top:1px solid var(--line); transform:rotate(45deg); }
+  .optB .tapline { display:grid; grid-template-columns:1fr 100px; gap:12px; align-items:center; }
+  .optB .tap { height:96px; }
+  .optB .readout .big { font-size:32px; }
+
+  /* C: tap first: a big pad, the player along the bottom */
+  .optC .back { display:block; }
+  .optC .win { display:grid; gap:14px; left:50%; top:50%; transform:translate(-50%,-50%); width:480px; padding:16px 18px; }
+  .optC .tapline { display:grid; gap:10px; }
+  .optC .tap { height:210px; order:2; }
+  .optC .tap b { font-size:28px; }
+  .optC .readout { order:1; }
+  .optC .player { order:3; padding-top:4px; border-top:1px solid var(--line); padding-top:12px; }
+  .optC .win > .player { display:none; }
+  .optC .tapline .player { display:flex !important; }
+  .optA .tapline .player, .optB .tapline .player { display:none; }
+
+  .legend { margin:12px; max-width:920px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 16px; font-size:13px; line-height:1.6; }
+  .legend b { color:var(--sel); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <span>Layout:</span>
+  <button data-opt="A">A · Window in the middle, Tap beside the BPM</button>
+  <button data-opt="B">B · Small window by the BPM chip</button>
+  <button data-opt="C">C · Big Tap pad, player at the bottom</button>
+</div>
+
+<div class="stage" id="stage">
+  <div class="rowhead">
+    <div class="name"><span class="dot"></span>BbY WOW.mp3</div>
+    <div class="fake"></div>
+    <div class="fake"></div>
+    <button class="chip" id="chip">♩ <span id="chipBpm">160</span> BPM</button>
+  </div>
+  <div class="lane"><div class="clip"></div></div>
+  <div class="hint">Click the BPM chip to open the window.</div>
+
+  <div class="back" id="back"></div>
+  <div class="win" id="win" role="dialog" aria-label="Song BPM">
+    <h3>BPM of BbY WOW.mp3 <button class="x" id="close" aria-label="Close">×</button></h3>
+    <div class="player" id="playerTop"></div>
+    <div class="tapline">
+      <div class="tap" id="tap"><b>TAP</b><small>tap with the beat (or press T)</small></div>
+      <div class="readout"><div class="big" id="big">—</div><div class="sub" id="sub">Tap 4 times</div></div>
+      <div class="player" id="playerBottom"></div>
+    </div>
+    <div class="row2">Or type it: <input id="typed" inputmode="decimal" aria-label="BPM"> BPM <span style="margin-left:auto">Now: <b id="now" style="color:var(--text)">160</b></span></div>
+    <div class="btns"><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="use" disabled>Use this BPM</button></div>
+  </div>
+</div>
+
+<div class="legend">
+  <b>What's the same in every layout:</b> the mini player plays the whole song at 100% (Space plays or pauses); drag the timeline to move around.
+  Tap the big button (or press T) with the beat: after 4 taps the BPM shows, rounded to a whole number, and steadies as you keep tapping.
+  Stop for 2 seconds and the next tap starts a new count. Nothing changes until <b>Use this BPM</b> (one undo step); typing a BPM and pressing Use works too.
+  Opening the window stops the Editor's own playback. The "song" here is a made-up beat at 124 BPM.
+</div>
+
+<script>
+const SONG = 150, BPM = 124;
+const playerHTML = `<button class="play" aria-label="Play"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg></button>
+  <input type="range" min="0" max="${SONG}" step="0.1" value="0" aria-label="Song position"><span class="time">0:00 / ${fmt(SONG)}</span>`;
+function fmt(s) { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+const tops = [document.getElementById('playerTop'), document.getElementById('playerBottom')];
+tops.forEach(p => p.innerHTML = playerHTML);
+
+let opt = 'A', open = false, ctx, playing = false, startAt = 0, startPos = 0, pos = 0, timer, nodes = [];
+const stage = document.getElementById('stage');
+function setOpt(o) {
+  opt = o;
+  document.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('on', b.dataset.opt === o));
+  stage.className = 'stage' + (open ? ' opt' + o : '');
+}
+document.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { setOpt(b.dataset.opt); if (!open) openWin(); });
+
+function openWin() { open = true; resetTaps(); document.getElementById('typed').value = ''; document.getElementById('chip').classList.add('open'); setOpt(opt); }
+function closeWin() { open = false; pause(); document.getElementById('chip').classList.remove('open'); setOpt(opt); }
+document.getElementById('chip').onclick = openWin;
+document.getElementById('close').onclick = closeWin;
+document.getElementById('cancel').onclick = closeWin;
+document.getElementById('back').onclick = closeWin;
+
+// The made-up song: a kick on every beat, a higher tick on the off-beats.
+function beep(at, f, len, g) {
+  const o = ctx.createOscillator(), e = ctx.createGain();
+  o.frequency.value = f; e.gain.setValueAtTime(g, at); e.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  o.connect(e).connect(ctx.destination); o.start(at); o.stop(at + len + 0.02); nodes.push(o);
+}
+let scheduledTo = 0;
+function schedule() {
+  const now = ctx.currentTime, until = now + 0.3, beat = 60 / BPM;
+  const songNow = startPos + (now - startAt);
+  let from = Math.max(scheduledTo, songNow);
+  for (let k = Math.ceil(from / (beat / 2)); k * beat / 2 < startPos + (until - startAt); k++) {
+    const t = k * beat / 2, at = startAt + (t - startPos);
+    if (t >= SONG) break;
+    if (k % 2 === 0) beep(at, 70, 0.18, 0.9); else beep(at, 3000, 0.03, 0.12);
+  }
+  scheduledTo = startPos + (until - startAt);
+  pos = Math.min(SONG, songNow);
+  show();
+  if (pos >= SONG) pause();
+}
+function play() {
+  ctx ??= new AudioContext(); ctx.resume();
+  playing = true; startAt = ctx.currentTime + 0.05; startPos = pos; scheduledTo = pos;
+  timer = setInterval(schedule, 50); schedule(); show();
+}
+function pause() {
+  if (!playing) return;
+  playing = false; clearInterval(timer); nodes.forEach(n => { try { n.stop(); } catch {} }); nodes = []; show();
+}
+function show() {
+  document.querySelectorAll('.player').forEach(p => {
+    p.querySelector('input').value = pos;
+    p.querySelector('.time').textContent = fmt(pos) + ' / ' + fmt(SONG);
+    p.querySelector('.play').innerHTML = playing
+      ? '<svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>'
+      : '<svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>';
+  });
+}
+document.querySelectorAll('.player').forEach(p => {
+  p.querySelector('.play').onclick = () => playing ? pause() : play();
+  p.querySelector('input').oninput = e => { const was = playing; pause(); pos = +e.target.value; show(); if (was) play(); };
+});
+
+// Tapping
+let taps = [];
+function resetTaps() { taps = []; document.getElementById('big').textContent = '—'; document.getElementById('sub').textContent = 'Tap 4 times'; updateUse(); }
+function tap() {
+  const t = performance.now();
+  if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(t);
+  const el = document.getElementById('tap'); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 90);
+  const big = document.getElementById('big'), sub = document.getElementById('sub');
+  if (taps.length < 4) { big.textContent = '—'; sub.textContent = `Tap ${4 - taps.length} more`; }
+  else {
+    const bpm = Math.round(60000 * (taps.length - 1) / (taps[taps.length - 1] - taps[0]));
+    big.textContent = bpm; sub.textContent = `from ${taps.length} taps · keep tapping to steady it`;
+    document.getElementById('typed').value = '';
+  }
+  updateUse();
+}
+function chosen() {
+  const typed = document.getElementById('typed').value.trim();
+  if (typed) { const v = Number(typed); return v >= 40 && v <= 250 ? Math.round(v * 10) / 10 : null; }
+  const b = Number(document.getElementById('big').textContent); return b >= 40 && b <= 250 ? b : null;
+}
+function updateUse() { document.getElementById('use').disabled = chosen() === null; }
+document.getElementById('tap').onpointerdown = e => { e.preventDefault(); tap(); };
+document.getElementById('typed').oninput = updateUse;
+document.getElementById('use').onclick = () => {
+  const b = chosen(); if (b === null) return;
+  document.getElementById('chipBpm').textContent = b; document.getElementById('now').textContent = b; closeWin();
+};
+document.addEventListener('keydown', e => {
+  if (!open || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.key === 't' || e.key === 'T') { e.preventDefault(); tap(); }
+  if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
+  if (e.key === 'Escape') closeWin();
+});
+setOpt('A');
+</script>
+</body>
+</html>

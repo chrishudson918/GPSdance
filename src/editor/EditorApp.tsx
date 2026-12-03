@@ -42,6 +42,7 @@ import {
   type Clip,
   type Project,
 } from '../project/project';
+import BpmDialog from './BpmDialog';
 import FadeDialog from './FadeDialog';
 import { changeAll, finishDrag, preview, record, redo, startHistory, undo, type History } from './history';
 import { Icon } from './icons';
@@ -132,6 +133,8 @@ export default function EditorApp() {
   /** The picked censored stretch (clicked on the timeline), if any. */
   const [censorId, setCensorId] = useState<string | null>(null);
   const [fading, setFading] = useState<Clip | null>(null);
+  /** The song whose BPM window is open (BpmDialog), or null. */
+  const [bpmSongId, setBpmSongId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -514,6 +517,11 @@ export default function EditorApp() {
 
   const hasSong = project.songs.length > 0;
 
+  // The BPM window's song and its decoded audio (the window closes if the song goes away).
+  const bpmSong = bpmSongId ? (project.songs.find((s) => s.id === bpmSongId) ?? null) : null;
+  const bpmAudio = bpmSongId ? songs.get(bpmSongId)?.audio : undefined;
+  const closeBpm = useCallback(() => setBpmSongId(null), []);
+
   // ---------- Volume and Speed (the song row headers) ----------
   // A whole slider drag is one undo step, like a drag on the timeline; a new speed is heard once
   // the slider is let go (replaying at every step would stutter).
@@ -530,7 +538,11 @@ export default function EditorApp() {
       setHistory((h) => finishDrag(h, before));
       if (projectRef.current.clips !== before.clips) replayIfPlaying(projectRef.current);
     },
-    onBpm: (songId, bpm) => edit((p) => setBpm(p, songId, bpm)),
+    // Opening the BPM window stops the Editor's own playback (the window has its own player).
+    onOpenBpm: (songId) => {
+      if (playback.current.isPlaying) void togglePlay();
+      setBpmSongId(songId);
+    },
   };
 
   const undoEdit = useCallback(() => setHistory((h) => keepTitle(undo(h), h)), []);
@@ -543,7 +555,7 @@ export default function EditorApp() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
       const typing = target instanceof Element && target.closest('input, textarea, [role="dialog"]');
-      if (typing || fading) return;
+      if (typing || fading || bpmSongId) return;
       const ctrl = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (event.code === 'Space') {
@@ -588,7 +600,7 @@ export default function EditorApp() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', endGlide);
     };
-  }, [togglePlay, undoEdit, redoEdit, remove, selected, pickedCensor, fading, seek, split, censor, hasSong, startGlide, endGlide]);
+  }, [togglePlay, undoEdit, redoEdit, remove, selected, pickedCensor, fading, bpmSongId, seek, split, censor, hasSong, startGlide, endGlide]);
 
   const peaks = new Map([...songs].map(([id, s]) => [id, s.peaks]));
   const songName = (clip: Clip) => project.songs.find((s) => s.id === clip.songId)?.name ?? '';
@@ -852,6 +864,18 @@ export default function EditorApp() {
           onApply={(fadeIn, fadeOut) => {
             edit((p) => setFades(p, fading.id, fadeIn, fadeOut));
             setFading(null);
+          }}
+        />
+      )}
+      {bpmSong && bpmAudio && (
+        <BpmDialog
+          songName={bpmSong.name}
+          bpm={bpmSong.bpm}
+          audio={bpmAudio}
+          onCancel={closeBpm}
+          onUse={(bpm) => {
+            if (bpm !== bpmSong.bpm) edit((p) => setBpm(p, bpmSong.id, bpm));
+            setBpmSongId(null);
           }}
         />
       )}

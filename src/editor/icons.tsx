@@ -3,6 +3,7 @@
 
 const PATHS = {
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none" />,
+  pause: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none" />,
   toStart: (
     <>

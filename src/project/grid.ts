@@ -83,3 +83,31 @@ export function gridDensity(bpm: number, size: GridSize, pixelsPerSecond: number
   while (labelEvery * measurePx < 28 && labelEvery < 1024) labelEvery *= 2;
   return { step: step * pixelsPerSecond >= 6 ? step : null, beat: beatPx >= 6, labelEvery };
 }
+
+// ---------- Tap tempo (the BPM window, mockup /mockups/bpm-tap/ option A, picked 2026-12-02) ----------
+
+/** A pause longer than this starts a new count. */
+export const TAP_RESET_MS = 2000;
+/** Taps needed before a BPM shows. */
+export const TAPS_NEEDED = 4;
+/** Only the latest taps count, so a correction mid-tapping shows up quickly. */
+const TAPS_KEPT = 16;
+
+/** Adds a tap at `now` (milliseconds) to the taps so far, starting over after a long pause. */
+export function addTap(taps: number[], now: number): number[] {
+  const last = taps[taps.length - 1];
+  const fresh = last === undefined || now - last > TAP_RESET_MS ? [] : taps;
+  return [...fresh, now].slice(-TAPS_KEPT);
+}
+
+/**
+ * The BPM the taps give: the average gap between them, as a whole number (the user's pick,
+ * 2026-12-02). Null with too few taps, or outside 40-250.
+ */
+export function tapBpm(taps: number[]): number | null {
+  if (taps.length < TAPS_NEEDED) return null;
+  const gap = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+  if (gap <= 0) return null;
+  const bpm = Math.round(60000 / gap);
+  return bpm >= MIN_BPM && bpm <= MAX_BPM ? bpm : null;
+}

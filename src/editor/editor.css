@@ -172,10 +172,12 @@ button, input { font: inherit; color: inherit; }
 .bpm-chip.busy { color: var(--muted); font-weight: 400; cursor: default; }
 .bpm-chip.busy:hover { border-color: var(--line); }
 .bpm-chip.missing { color: var(--sel); }
-.bpm-type { width: 52px; height: 17px; text-align: right; }
 /* Grid lines over the empty lane, behind the pieces: drawn as repeating stripes (EditorApp sets the
    spacing), so a long song costs no extra elements. */
 .lane.grid { background-image: var(--grid); background-position: 0 0; }
+/* The same lines drawn over the pieces too (the user, 2026-12-02: that's where they help find the "1").
+   Below the playhead, the selection tint and the fade/censor handles; clicks go through. */
+.grid-over { position: absolute; inset: 0; background-image: var(--grid); pointer-events: none; z-index: 2; }
 /* Measure numbers in the lower half of the ruler, under the time. */
 .mtick { position: absolute; top: 20px; bottom: 0; border-left: 1px solid #6b7080; font-size: 11px; font-weight: 600; color: var(--text); padding-left: 3px; pointer-events: none; font-variant-numeric: tabular-nums; }
 .btick { position: absolute; bottom: 0; height: 6px; border-left: 1px solid var(--line); pointer-events: none; }
@@ -192,3 +194,21 @@ button, input { font: inherit; color: inherit; }
 /* Click track: the metronome button and its volume, after the clock. */
 .click-vol { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: none; }
 .click-vol input { width: 80px; accent-color: var(--sel); cursor: pointer; }
+
+/* ---- The BPM window (BpmDialog, mockup /mockups/bpm-tap/ option A, picked 2026-12-02) ---- */
+.mini-player { display: flex; align-items: center; gap: 10px; }
+.mini-play { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; background: var(--accent); color: #0b0c0f; cursor: pointer; display: grid; place-items: center; }
+.mini-player input[type='range'] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.mini-time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tap-line { display: grid; grid-template-columns: 1fr 130px; gap: 14px; align-items: center; }
+.tap-pad { height: 130px; border: 2px solid var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); color: var(--text);
+  cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; user-select: none; touch-action: manipulation; font: inherit; }
+.tap-pad.hit { background: color-mix(in srgb, var(--accent) 55%, var(--panel2)); }
+.tap-pad b { font-size: 20px; letter-spacing: .04em; }
+.tap-pad small { color: var(--muted); font-size: 12px; }
+.tap-readout { text-align: center; }
+.tap-big { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bpm-typed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bpm-typed input { width: 64px; padding: 4px 6px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); text-align: right; font: inherit; }
+.bpm-now { margin-left: auto; }
+.bpm-now b { color: var(--text); }

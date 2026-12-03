@@ -8,7 +8,7 @@
 //
 // Under Speed, the BPM chip (piece 4, /mockups/bpm-grid/, picked 2026-12-02): the BPM the app found
 // when the song was opened ("Finding BPM…" meanwhile). It doesn't move with Speed (the grid does).
-// Click it to type a fix: 40-250, anything else changes nothing.
+// Click it to open the BPM window (BpmDialog: a mini player, tap tempo, or type a fix).
 //
 // On the right, like REAPER (layout 1 of /mockups/mute-solo/, picked 2026-12-02): a level meter
 // (left and right bars, what's heard) and Mute over Solo. Mute and Solo are for listening only:
@@ -16,7 +16,7 @@
 // which sets each bar's --level directly (no React redraw per frame).
 
 import { useRef, useState, type FocusEvent, type PointerEvent } from 'react';
-import { formatBpm, typedBpm } from '../project/grid';
+import { formatBpm } from '../project/grid';
 import { MAX_SPEED, MIN_SPEED, typedSpeed, type Song } from '../project/project';
 import { formatTime } from './format';
 import { Icon } from './icons';
@@ -29,8 +29,8 @@ export interface SongEdits {
   onVolume: (songId: string, volume: number) => void;
   onSpeed: (songId: string, speed: number) => void;
   onEnd: () => void;
-  /** A BPM typed on the chip (one undo step by itself). */
-  onBpm: (songId: string, bpm: number) => void;
+  /** Opens the BPM window (BpmDialog) for a song. */
+  onOpenBpm: (songId: string) => void;
 }
 
 /** Where finding the song's BPM is: still going, done (song.bpm is set), or failed (song.bpm stays null). */
@@ -56,9 +56,6 @@ interface Props {
 
 export default function SongHead({ song, color, mute, solo, onMute, onSolo, width, edits, bpmStatus }: Props) {
   const [typing, setTyping] = useState<string | null>(null);
-  const [typingBpm, setTypingBpm] = useState<string | null>(null);
-  /** True while the BPM typing box is open (closed once, by Enter, Esc or leaving it). */
-  const bpmOpen = useRef(false);
   /** True while the typing box is open (Enter, Esc and leaving the box each close it once). */
   const open = useRef(false);
   const volume = percent(song.volume);
@@ -84,20 +81,6 @@ export default function SongHead({ song, color, mute, solo, onMute, onSolo, widt
     const value = Number(text.replace('%', '').trim());
     // Text that isn't a number changes nothing; a number outside 50-100 means 100%.
     if (apply && text.trim() !== '' && Number.isFinite(value)) once(() => edits.onSpeed(song.id, typedSpeed(value)));
-  }
-
-  function startTypingBpm() {
-    bpmOpen.current = true;
-    setTypingBpm(song.bpm === null ? '' : formatBpm(song.bpm));
-  }
-
-  /** Closes the BPM box; with `apply`, a BPM of 40-250 is set (anything else changes nothing). */
-  function finishTypingBpm(apply: boolean, text: string) {
-    if (!bpmOpen.current) return;
-    bpmOpen.current = false;
-    setTypingBpm(null);
-    const bpm = typedBpm(text);
-    if (apply && bpm !== null && bpm !== song.bpm) edits.onBpm(song.id, bpm);
   }
 
   /** What every slider shares: a drag (or arrow keys) is one undo step, and it never keeps focus. */
@@ -176,25 +159,7 @@ export default function SongHead({ song, color, mute, solo, onMute, onSolo, widt
           )}
         </div>
         <div className="sh-line">
-          {typingBpm !== null ? (
-            <span className="bpm-chip">
-              <Icon name="note" size={13} />
-              <input
-                className="sh-type bpm-type"
-                aria-label="BPM"
-                value={typingBpm}
-                autoFocus
-                onFocus={(e) => e.currentTarget.select()}
-                onChange={(e) => setTypingBpm(e.target.value)}
-                onBlur={(e) => finishTypingBpm(true, e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') finishTypingBpm(true, e.currentTarget.value);
-                  if (e.key === 'Escape') finishTypingBpm(false, '');
-                }}
-              />
-              BPM
-            </span>
-          ) : bpmStatus === 'finding' ? (
+          {bpmStatus === 'finding' ? (
             <span className="bpm-chip busy">
               <Icon name="note" size={13} />
               Finding BPM…
@@ -206,11 +171,11 @@ export default function SongHead({ song, color, mute, solo, onMute, onSolo, widt
               tabIndex={0}
               title={
                 song.bpm === null
-                  ? "The app couldn't find a steady beat. Click to type the BPM."
-                  : 'The BPM the app found when the song was opened. Click to type a fix (40-250).'
+                  ? "The app couldn't find a steady beat. Click to tap or type the BPM."
+                  : 'The BPM the app found when the song was opened. Click to tap or type a fix.'
               }
-              onClick={startTypingBpm}
-              onKeyDown={(e) => e.key === 'Enter' && startTypingBpm()}
+              onClick={() => edits.onOpenBpm(song.id)}
+              onKeyDown={(e) => e.key === 'Enter' && edits.onOpenBpm(song.id)}
             >
               <Icon name="note" size={13} />
               {song.bpm === null ? 'BPM?' : `${formatBpm(song.bpm)} BPM`}

@@ -110,10 +110,15 @@ export default function Timeline(props: Props) {
   const total = Math.max(end + 60, viewWidth / pps);
   const width = Math.ceil(total * pps);
 
-  // While playing, keep the playhead in view: when it reaches the right edge, page forward.
+  // Keep the playhead in view: while playing, page forward when it reaches the right edge; when it
+  // jumps (W, Stop, a Speed change), scroll to it if it's off screen (the user, 2026-12-02). A zoom
+  // alone doesn't scroll to it: zooming keeps the middle still when the playhead is off screen.
+  const lastPosition = useRef(position);
   useEffect(() => {
     const el = scroller.current;
-    if (!el || !follow) return;
+    const moved = position !== lastPosition.current;
+    lastPosition.current = position;
+    if (!el || (!follow && !moved)) return;
     const x = position * pps;
     const visible = el.clientWidth - HEAD_WIDTH;
     if (x > el.scrollLeft + visible - 40 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 40);
@@ -294,6 +299,8 @@ export default function Timeline(props: Props) {
                     timeline={props}
                   />
                 ))}
+              {/* The grid again, over the waveforms, so the "1" can be lined up with a measure line. */}
+              {gridLines && <div className="grid-over" style={{ ['--grid' as string]: gridLines }} />}
             </div>
           </div>
         ))}
