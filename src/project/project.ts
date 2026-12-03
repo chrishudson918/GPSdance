@@ -21,7 +21,7 @@ export interface Song {
   /** Length of the original song, in seconds. */
   duration: number;
   /**
-   * Censored stretches (decided 2026-12-03): each plays backward. In seconds of the original song,
+   * Censored stretches (decided 2026-12-02): each plays backward. In seconds of the original song,
    * so a censor stays on its word when a clip is moved, trimmed or split. Sorted, never overlapping.
    */
   censors: Censor[];

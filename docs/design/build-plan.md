@@ -26,7 +26,8 @@ How the real app gets built: in what order, what the first runnable version hold
 - **Speed and volume:** Speed −/+ (same pitch) and Volume −/+ beside the song row. While editing, the speed plays live (the long-show approach); export renders it offline.
 - **BPM, ruler, snap:** BPM found automatically and fixable by hand; the ruler switch Time → Measures → 8-counts; fix the "1" (tap along, ◀ / ▶, or click); 4/4, 3/4 or 6/8; snap to grid on/off; grid lines 1/2–1/16.
   - **8-counts in 3/4 and 6/8 (decided 2026-12-01): count the felt beats.** 6/8 has 2 counts per measure (an 8-count = 4 measures); 3/4 has 1 count per measure, like a waltz step (an 8-count = 8 measures). Counts always line up with measures.
-- **Censor:** zoom in at the playhead, drag a box over the word, Listen, nudge, Remove; the slice plays backward.
+- **Censor:** select time in the ruler, click Censor; the slice plays backward. **Built early (2026-12-02),** replacing the zoom-and-box plan; see [editor.md](editor.md).
+- **Transport and loop** (added 2026-12-02 from the user's piece-2 feedback): transport bar, Stop returns to the start point, time selection + Loop, hold Rewind / Fast forward. **Built.**
 - **Look:** option A as mocked up, including its toolbar.
 
 **Not in step 1:** a second song, crossfades and transitions, section flags, sound effects, the Player, the sharing extras.
@@ -40,10 +41,10 @@ How the real app gets built: in what order, what the first runnable version hold
 Each piece is checked here (`npm run check` and the browser), then pushed live after the user's OK. The user clicks through it on the Dell and says what they see.
 
 1. Sign in, pick a song from Drive, see its waveform, play it, move the playhead. **Built and live; the user tried it with their personal Gmail (2026-12-01).**
-2. Trim, split, delete, fades, undo/redo. **Built and live (2026-12-01); waiting on the user's Dell try.**
+2. Trim, split, delete, fades, undo/redo. **Built and live (2026-12-01); tried by the user on their desktop (2026-12-02).** Their feedback became a fixes round (transport, loop, REAPER-style fades, keys) and the censor, both live (2026-12-02).
 3. Speed and volume.
-4. BPM, the ruler (Time / Measures / 8-counts), fixing the "1", snap and grid lines.
-5. Censor; save to Drive and reopen; export MP3 and WAV.
+4. BPM, the ruler (measures shown with the time), fixing the "1", snap (magnet, off by default) and grid lines (1/2–1/16).
+5. Save to Drive and reopen; export MP3 and WAV (the censor was built early).
 
 ## Steps 2–5
 

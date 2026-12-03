@@ -101,7 +101,7 @@ button, input { font: inherit; color: inherit; }
 .clip.sel .fade-line { background: rgba(255, 255, 255, .7); }
 .clip[data-zone='fadeIn'] .fade-line.in, .clip[data-zone='fadeOut'] .fade-line.out { background: #fff; width: 2px; }
 
-/* A censored stretch (look 1, picked 2026-12-03): the name strip turns red, red stripes over the
+/* A censored stretch (look 1, picked 2026-12-02): the name strip turns red, red stripes over the
    (red, backward-drawn) waveform. Picked: a white outline with white edges to drag. */
 .censor { position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: 2;
   border-left: 2px solid var(--cen); border-right: 2px solid var(--cen);

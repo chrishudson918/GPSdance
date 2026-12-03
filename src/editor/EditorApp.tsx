@@ -2,7 +2,7 @@
 // Piece 1: sign in with Google, pick a song from Drive, see its waveform, play it, move the playhead.
 // Piece 2: pick a clip; trim, move, split, delete; fades; unlimited undo/redo.
 // After piece 2 (2026-12-02): the transport bar, time selection + loop, REAPER-style fade handles.
-// Censor (2026-12-03): select time, click Censor (C) and that stretch plays backward.
+// Censor (2026-12-02): select time, click Censor (C) and that stretch plays backward.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { glideSpeed, type TimeRange } from '../audio/loop';

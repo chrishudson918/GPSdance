@@ -34,6 +34,10 @@ These were learned on sportio-tv and still apply here.
 - **On the Dell, 1–3 tiny dropouts (under 0.05 s in all, never heard) come early in the first song after songs are picked, then none for the rest of the run** (4 runs, 2026-11-19). A silent warm-up of the speed tool took some but not all. Cause unknown; recheck in the real Player.
 - **ChromeOS closes (discards) a tab under memory pressure, for example while the screen is locked;** the page comes back plain white. Seen 2026-11-19 on the Dell with the page silently "playing" (a silent slowed copy). Whether a tab playing audible sound is safe isn't known yet. Keep the screen awake during long tests.
 
+## Editor (React)
+
+- **A focused button answers Space with its own click.** After clicking Split, Space split again instead of playing. Toolbar and transport buttons call `preventDefault()` on `mousedown` (in [EditorApp.tsx](../src/editor/EditorApp.tsx)) so they never take focus; keep that for new toolbar buttons. Found 2026-12-02.
+
 ## Google (sign-in, Picker, Drive)
 
 - **A website restriction on the Picker API key makes the Picker say "The API developer key is invalid".** It failed with our two addresses, and still failed with `https://docs.google.com/*` added; it worked with Application restrictions = None (the key still limited to the Google Picker API only). Sign-in and Drive calls weren't affected (they use the OAuth token, not the key). Found 2026-11-10 in test 5. The cause isn't known yet: work it out before the district's real key is made.
@@ -49,5 +53,7 @@ These were learned on sportio-tv and still apply here.
 - **Testing a page in the built-in browser:** it isn't signed in to anything. Files outside the project folder render as static snapshots. Add `<meta name="viewport" content="width=device-width,initial-scale=1">` for phone-width tests. Screenshots can lag a step behind; check state with `javascript_tool` before deciding a click failed.
 - **The built-in browser may run no `requestAnimationFrame` frames while its pane is hidden** (0 per second, measured 2026-11-18), so anything animated by rAF looks frozen in tests. Drive mockup clocks with `setInterval`, or check frames with a quick rAF counter before calling it a bug.
 - **Testing drags in the built-in browser: dispatch PointerEvents from `javascript_tool`** (with a `pointerId`), not real mouse drags. Screenshot coordinates didn't line up with the page and lagged, so mouse drags landed in the wrong spot (2026-12-01). For React inputs, set the value with the native `value` setter, then dispatch an `input` event.
+- **Vite's dev server answers a `public/` folder address with the app, not the folder's `index.html`:** open `/GPSdance/mockups/transport/index.html`, not `/mockups/transport/`. GitHub Pages serves the folder address fine. Cost a confused screenshot on 2026-12-02.
+- **The built-in browser pane is narrow** (about 390 px), so the Editor squeezes. Set the viewport to 1280×720 with `resize_window` before testing, then open the song (it fits the zoom to the width when it opens).
 - **Testing the Editor without Drive:** in `npm run dev`, `window.gpsdanceTest.openSong(name, bytes)` opens a song made in the page (development only; it isn't in the build).
 - **Python on this PC:** `python -I` can't import user-site packages (e.g. Pillow); use `python -P`. Write long scripts to a file instead of a quote-heavy Bash heredoc.
