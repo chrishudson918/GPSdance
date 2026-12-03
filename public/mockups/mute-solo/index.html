@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mute, Solo and meter mockup · GPSdance</title>
+<!-- Mockup (2026-12-02): REAPER-like Mute / Solo buttons and a level meter on the right of each
+     song row's header. Listening only (not saved, not undo, not exported). Solo like REAPER: only
+     soloed songs are heard; solo wins over mute. Meter: what's heard, left + right bars.
+     Three layouts to pick from. Two songs so Solo can be tried. No real audio; the meters are
+     faked. Nothing loads from outside. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --sel:#ffd166; --mute:#ff5e5e; --solo:#ffd166;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing:border-box; } html, body { margin:0; }
+  body { background:var(--bg); color:var(--text); font-size:14px; }
+  button, input { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:13px; flex-wrap:wrap; }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:5px 12px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+  .wrap { margin:16px; border:1px solid var(--line); }
+  .row { display:flex; height:84px; border-bottom:1px solid var(--line); }
+  .rowhead { flex:none; background:var(--panel); border-right:1px solid var(--line); padding:7px 8px 7px 10px; display:flex; gap:8px; }
+  .main { flex:1; min-width:0; display:flex; flex-direction:column; gap:5px; }
+  .name { display:flex; align-items:center; gap:7px; font-weight:600; white-space:nowrap; overflow:hidden; }
+  .name span:last-child { overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--c); flex:none; }
+  .line { display:flex; align-items:center; gap:6px; height:22px; font-size:12px; color:var(--muted); }
+  .line svg { width:18px; height:18px; flex:none; }
+  input[type=range] { flex:1; min-width:0; height:20px; margin:0; accent-color:var(--c); }
+  .num { min-width:36px; text-align:right; color:var(--text); font-variant-numeric:tabular-nums; }
+  .lane { position:relative; flex:1; background:var(--lane2); }
+  .clip { position:absolute; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, var(--c) 26%, #1c1e23); border:1px solid color-mix(in srgb, var(--c) 70%, #000); overflow:hidden; transition:opacity .15s; }
+  .clip-top { height:18px; background:var(--c); color:#111; font-size:12px; font-weight:600; padding:0 6px; }
+  .silent .clip { opacity:.35; }
+
+  /* Mute / Solo buttons */
+  .ms { width:22px; height:20px; border-radius:4px; border:1px solid var(--line); background:var(--panel2); font-size:11px; font-weight:700; cursor:pointer; padding:0; line-height:1; }
+  .ms:hover { border-color:var(--muted); }
+  .ms.m.on { background:var(--mute); color:#111; border-color:transparent; }
+  .ms.s.on { background:var(--solo); color:#111; border-color:transparent; }
+  /* The meter: two thin bars, green → yellow → red, drawn as a clip of one gradient */
+  .meter { display:flex; gap:2px; background:#0d0e11; border:1px solid var(--line); border-radius:3px; padding:2px; }
+  .bar { position:relative; background:#16181c; overflow:hidden; }
+  .fill { position:absolute; background:linear-gradient(to top, #2ed47a 0 65%, #ffd166 65% 85%, #ff5e5e 85%); }
+  .v .bar { width:5px; height:100%; } .v .fill { left:0; right:0; bottom:0; top:0; clip-path:inset(var(--l) 0 0 0); }
+  .h { flex-direction:column; } .h .bar { height:4px; width:100%; }
+  .h .fill { left:0; top:0; bottom:0; right:0; background:linear-gradient(to right, #2ed47a 0 65%, #ffd166 65% 85%, #ff5e5e 85%); clip-path:inset(0 var(--l) 0 0); }
+
+  /* Layout 1: REAPER-like. A tall meter, then Mute over Solo, at the right edge. */
+  .l1 .side { display:flex; gap:5px; align-items:stretch; }
+  .l1 .meter { width:16px; }
+  .l1 .btns { display:flex; flex-direction:column; gap:4px; justify-content:center; }
+  /* Layout 2: M S on the name line; a thin meter under the speed line, full width. */
+  .l2 .rowhead { flex-direction:column; gap:3px; }
+  .l2 .ms-top { margin-left:auto; display:flex; gap:3px; }
+  .l2 .meter { height:12px; }
+  /* Layout 3: M S side by side at the top right, a short meter below them. */
+  .l3 .side { display:flex; flex-direction:column; gap:4px; width:48px; }
+  .l3 .btns { display:flex; gap:3px; }
+  .l3 .meter { flex:1; justify-content:center; }
+
+  .legend { margin:16px; max-width:820px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 16px; font-size:13px; line-height:1.6; }
+  .legend b { color:var(--sel); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <span>Layout:</span>
+  <button data-l="1" class="on">1 · REAPER-like (meter, then M over S)</button>
+  <button data-l="2">2 · M S on the name line, thin meter below</button>
+  <button data-l="3">3 · M S side by side, short meter below</button>
+  <button id="play" style="margin-left:16px">▶ Fake play</button>
+</div>
+
+<div class="wrap" id="tl"></div>
+
+<div class="legend">
+  <div><b>Try it:</b> click Fake play, then M and S on both songs. A muted song goes silent; soloing one silences the other. Solo wins over Mute.</div>
+  <div>The meter shows what's heard (after Volume, fades and Mute), left and right. It only moves while playing.</div>
+  <div>Silent songs' pieces are drawn faded, so it's clear what you won't hear (an extra, say if you'd rather not have it).</div>
+  <div>Mute and Solo are for listening only: not saved, not undo steps, not in the export. Keys? None for now (M and S are free, but S is Split).</div>
+  <div>The header is <b>260 px wide</b> here (today 220) to fit the new column without squeezing the sliders.</div>
+</div>
+
+<script>
+  const songs = [
+    { name: 'Warm Up Song', c: '#4f8cff', mute: false, solo: false, vol: 100, spd: 100, x: 0, w: 380 },
+    { name: 'Second Song', c: '#ff9f43', mute: false, solo: false, vol: 80, spd: 100, x: 340, w: 420 },
+  ];
+  let layout = '1', playing = false;
+  const ico = {
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+    spd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>',
+  };
+  const heard = (s) => songs.some((x) => x.solo) ? s.solo : !s.mute;
+
+  function head(s, i) {
+    const name = `<div class="name"><span class="dot"></span><span>${s.name}</span></div>`;
+    const lines = `<div class="line">${ico.vol}<input type="range" value="${s.vol}"><span class="num">${s.vol}%</span></div>` +
+      `<div class="line">${ico.spd}<input type="range" min="50" max="150" step="10" value="${s.spd}"><span class="num">${s.spd}%</span></div>`;
+    const m = `<button class="ms m ${s.mute ? 'on' : ''}" data-i="${i}" data-k="mute" title="Mute">M</button>`;
+    const so = `<button class="ms s ${s.solo ? 'on' : ''}" data-i="${i}" data-k="solo" title="Solo">S</button>`;
+    const meter = (dir) => `<div class="meter ${dir}" data-meter="${i}"><div class="bar"><div class="fill"></div></div><div class="bar"><div class="fill"></div></div></div>`;
+    if (layout === '1') return `<div class="main">${name}${lines}</div><div class="side">${meter('v')}<div class="btns">${m}${so}</div></div>`;
+    if (layout === '2') return `<div class="name" style="gap:7px"><span class="dot"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${s.name}</span><span class="ms-top">${m}${so}</span></div>${lines}${meter('h')}`;
+    return `<div class="main">${name}${lines}</div><div class="side"><div class="btns">${m}${so}</div>${meter('v')}</div>`;
+  }
+
+  function render() {
+    document.getElementById('tl').className = 'wrap l' + layout;
+    document.getElementById('tl').innerHTML = songs.map((s, i) =>
+      `<div class="row ${heard(s) ? '' : 'silent'}" style="--c:${s.c}"><div class="rowhead" style="width:260px">${head(s, i)}</div>` +
+      `<div class="lane"><div class="clip" style="left:${8 + s.x}px;width:${s.w}px"><div class="clip-top">${s.name}</div></div></div></div>`).join('');
+    document.querySelectorAll('.ms').forEach((b) => b.onclick = () => { const s = songs[b.dataset.i]; s[b.dataset.k] = !s[b.dataset.k]; render(); });
+  }
+
+  // Fake meters: a bouncing level per side while "playing", scaled by volume, zero when not heard.
+  let t = 0;
+  function tick() {
+    t += 1;
+    document.querySelectorAll('[data-meter]').forEach((el) => {
+      const s = songs[el.dataset.meter];
+      el.querySelectorAll('.fill').forEach((f, side) => {
+        const base = playing && heard(s) ? (0.55 + 0.35 * Math.abs(Math.sin(t / 7 + side + +el.dataset.meter)) * Math.random()) * (s.vol / 100) ** 2 : 0;
+        f.style.setProperty('--l', (100 - Math.min(100, base * 100)) + '%');
+      });
+    });
+    requestAnimationFrame(tick);
+  }
+
+  document.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => {
+    layout = b.dataset.l; document.querySelectorAll('[data-l]').forEach((x) => x.classList.toggle('on', x === b)); render();
+  });
+  document.getElementById('play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? '■ Fake stop' : '▶ Fake play'; };
+  render(); tick();
+</script>
+</body>
+</html>

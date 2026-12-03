@@ -77,19 +77,29 @@ button, input { font: inherit; color: inherit; }
 .rowhead { position: sticky; left: 0; z-index: 4; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 8px 10px; overflow: hidden; }
 .rh-name { display: flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--c); }
-/* Volume and Speed under the name (piece 3; mockup /mockups/speed-volume/, look 3 with the speed icon). */
-.rowhead { display: flex; flex-direction: column; gap: 5px; padding: 7px 10px; }
+/* Volume and Speed under the name (piece 3): two sliders, each with its value on the right. */
+.rowhead { display: flex; gap: 8px; padding: 7px 8px 7px 10px; }
+.sh-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+/* Meter and Mute / Solo on the right (layout 1 of /mockups/mute-solo/, like REAPER). */
+.sh-side { display: flex; gap: 5px; }
+.meter { width: 16px; display: flex; gap: 2px; padding: 2px; background: #0d0e11; border: 1px solid var(--line); border-radius: 3px; }
+/* One gradient, uncovered from the bottom by --level (0..1, set each frame by EditorApp). */
+.meter-bar { flex: 1; background: linear-gradient(to top, #2ed47a 0 65%, #ffd166 65% 85%, #ff5e5e 85%);
+  clip-path: inset(calc((1 - var(--level, 0)) * 100%) 0 0 0); }
+.sh-ms { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.ms { width: 22px; height: 20px; padding: 0; border-radius: 4px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
+.ms:hover { border-color: var(--muted); }
+.ms.m.on { background: #ff5e5e; color: #111; border-color: transparent; }
+.ms.s.on { background: var(--sel); color: #111; border-color: transparent; }
+/* A song that won't be heard (muted, or another song is soloed): its pieces are drawn faded. */
+.row.silent .clip { opacity: .35; }
 .sh-line { display: flex; align-items: center; gap: 6px; height: 22px; font-size: 12px; color: var(--muted); }
 .sh-line svg { flex: none; }
-.sh-vol { flex: 1; min-width: 0; height: 20px; margin: 0; accent-color: var(--c); cursor: pointer; }
+.sh-slider { flex: 1; min-width: 0; height: 20px; margin: 0; accent-color: var(--c); cursor: pointer; }
 .sh-num { min-width: 40px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .sh-num.changed { color: var(--sel); }
-.sh-pill { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.sh-pill .sh-num { text-align: center; cursor: text; padding: 0 2px; }
-.sh-pill .sh-num:hover { background: var(--panel2); }
-.sh-pm { width: 26px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
-.sh-pm:hover:not(:disabled) { background: var(--panel2); }
-.sh-pm:disabled { opacity: .35; cursor: default; }
+.sh-click { cursor: text; border-radius: 4px; padding: 0 2px; }
+.sh-click:hover { background: var(--panel2); }
 .sh-type { width: 44px; height: 20px; background: #111; color: var(--text); border: 1px solid var(--accent); border-radius: 4px; text-align: center; font: inherit; font-size: 12px; }
 .lane { position: relative; flex: none; background: var(--lane2); cursor: pointer; }
 

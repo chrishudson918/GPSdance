@@ -3,7 +3,8 @@
 // Piece 2: pick a clip; trim, move, split, delete; fades; unlimited undo/redo.
 // After piece 2 (2026-12-02): the transport bar, time selection + loop, REAPER-style fade handles.
 // Censor (2026-12-02): select time, click Censor (C) and that stretch plays backward.
-// Piece 3 (2026-12-02): Volume (slider) and Speed (− / +, same pitch) in each song's row header.
+// Piece 3 (2026-12-02): Volume and Speed (same pitch) sliders in each song's row header, plus a
+// level meter and Mute / Solo (listening only) on its right.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { glideSpeed, type TimeRange } from '../audio/loop';
@@ -76,6 +77,28 @@ function applyDrag(before: Project, kind: DragKind, clipId: string, by: number, 
   }
 }
 
+/** How far a meter bar falls per frame when the sound gets quieter (about 1.5 s from top to bottom). */
+const METER_FALL = 0.012;
+
+/**
+ * Sets each song's meter bars from the loudest sample just played (0..1). Shown on a decibel scale,
+ * -60 dB at the bottom to 0 dB at the top, like REAPER. Writes a CSS variable on the bars directly,
+ * so the meters cost no React redraw.
+ */
+function drawMeters(levels: Map<string, [number, number]>, shown: Map<string, [number, number]>) {
+  for (const meter of document.querySelectorAll<HTMLElement>('[data-meter]')) {
+    const id = meter.dataset.meter ?? '';
+    const peaks = levels.get(id) ?? [0, 0];
+    const last = shown.get(id) ?? [0, 0];
+    const next = peaks.map((peak, side) => {
+      const height = peak > 0.001 ? Math.min(1, 1 + (20 * Math.log10(peak)) / 60) : 0;
+      return Math.max(height, last[side] - METER_FALL);
+    }) as [number, number];
+    shown.set(id, next);
+    meter.querySelectorAll<HTMLElement>('.meter-bar').forEach((bar, side) => bar.style.setProperty('--level', next[side].toFixed(3)));
+  }
+}
+
 /** The project name isn't an undo step: undo and redo keep the name as it is now. */
 const keepTitle = (next: History<Project>, now: History<Project>): History<Project> =>
   next === now ? now : { ...next, present: { ...next.present, title: now.present.title } };
@@ -99,6 +122,9 @@ export default function EditorApp() {
   const [selection, setSelection] = useState<TimeRange | null>(null);
   const [loop, setLoop] = useState(false);
   const [gliding, setGliding] = useState<-1 | 0 | 1>(0);
+  /** Mute and Solo: listening only (decided 2026-12-02), so not in the project or undo. */
+  const [muted, setMuted] = useState<Set<string>>(new Set());
+  const [soloed, setSoloed] = useState<Set<string>>(new Set());
   const playback = useRef(new Playback());
   /** Where play last started: Stop sends the playhead back here. */
   const playFrom = useRef(0);
@@ -151,12 +177,18 @@ export default function EditorApp() {
     };
     if (!playing) return;
     let frame = 0;
+    /** What each meter bar shows now (it falls back slowly, so the eye can follow it). */
+    const shown = new Map<string, [number, number]>();
     const tick = () => {
       setPosition(p.position());
+      drawMeters(p.levels(), shown);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      drawMeters(new Map(), new Map()); // stopped: the meters drop to nothing
+    };
   }, [playing]);
 
   const decoded = useCallback(() => new Map([...songs].map(([id, s]) => [id, s.audio])), [songs]);
@@ -182,9 +214,12 @@ export default function EditorApp() {
     if (!dragBefore.current) replayIfPlaying(projectRef.current);
   }, [clips, replayIfPlaying]);
 
-  // Volume changes are heard right away without a restart, while dragging too.
+  // Volume, Mute and Solo are heard right away without a restart (while dragging too).
   const songList = project.songs;
-  useEffect(() => playback.current.setVolumes(projectRef.current), [songList]);
+  useEffect(() => {
+    const heard = (id: string) => (soloed.size > 0 ? soloed.has(id) : !muted.has(id));
+    playback.current.setLevels(projectRef.current, heard);
+  }, [songList, muted, soloed]);
 
   /** One edit that can be undone. */
   const edit = useCallback((change: (p: Project) => Project) => setHistory((h) => record(h, change(h.present))), []);
@@ -226,6 +261,8 @@ export default function EditorApp() {
     playFrom.current = 0;
     setSelectedId(null);
     setSelection(null);
+    setMuted(new Set());
+    setSoloed(new Set());
     const placed = withOnlySong(projectRef.current, { name, driveId, duration: audio.duration });
     // A new song starts a new undo list (the old song's audio is let go, so its edits can't come back).
     setHistory(startHistory(placed));
@@ -395,15 +432,14 @@ export default function EditorApp() {
   const hasSong = project.songs.length > 0;
 
   // ---------- Volume and Speed (the song row headers) ----------
-  // A whole slider drag or a whole hold of − / + is one undo step, like a drag on the timeline;
-  // speed is heard once it's let go (replaying at every 1% step would stutter).
+  // A whole slider drag is one undo step, like a drag on the timeline; a new speed is heard once
+  // the slider is let go (replaying at every step would stutter).
   const songEdits: SongEdits = {
     onBegin: () => {
       dragBefore.current ??= projectRef.current;
     },
     onVolume: (songId, volume) => setHistory((h) => preview(h, setVolume(h.present, songId, volume))),
-    onSpeed: (songId, speed) =>
-      setHistory((h) => preview(h, setSpeed(h.present, songId, speed(speedOf(h.present, songId))))),
+    onSpeed: (songId, speed) => setHistory((h) => preview(h, setSpeed(h.present, songId, speed))),
     onEnd: () => {
       const before = dragBefore.current;
       dragBefore.current = null;
@@ -476,7 +512,7 @@ export default function EditorApp() {
   return (
     // Toolbar and transport buttons never keep keyboard focus, so Space always means Play / Stop
     // (a focused button would answer Space with its own click).
-    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk, .nofocus') && e.preventDefault()}>
+    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk, .ms') && e.preventDefault()}>
       <header className="header">
         <span className="logo">GPSdance</span>
         <input
@@ -588,6 +624,17 @@ export default function EditorApp() {
               if (before) setHistory((h) => preview(h, applyDrag(before, kind, clipId, by, dragCensorId)));
             }}
             songEdits={songEdits}
+            muted={muted}
+            soloed={soloed}
+            onToggleListen={(songId, which) => {
+              const flip = (set: Set<string>) => {
+                const next = new Set(set);
+                if (!next.delete(songId)) next.add(songId);
+                return next;
+              };
+              if (which === 'mute') setMuted(flip);
+              else setSoloed(flip);
+            }}
             onDragEnd={() => {
               const before = dragBefore.current;
               dragBefore.current = null;

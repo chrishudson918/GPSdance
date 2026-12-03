@@ -16,7 +16,8 @@ import { clipLength, mixLength, volumeGain, type Censor, type Clip, type Project
 import { formatTime, rulerStep } from './format';
 import SongHead, { type SongEdits } from './SongHead';
 
-export const HEAD_WIDTH = 220;
+/** 260 px since the meter and Mute / Solo came in (was 220), so the sliders aren't squeezed. */
+export const HEAD_WIDTH = 260;
 /** 84 px since piece 3 (was 72), so the header's name, Volume and Speed lines fit. */
 const ROW_HEIGHT = 84;
 const CLIP_TOP = 18; // the colored name bar on each clip
@@ -60,11 +61,17 @@ interface Props {
   onDragEnd: () => void;
   /** Volume and Speed in each song's header. */
   songEdits: SongEdits;
+  /** Mute and Solo (listening only): which songs have each turned on. */
+  muted: Set<string>;
+  soloed: Set<string>;
+  onToggleListen: (songId: string, which: 'mute' | 'solo') => void;
 }
 
 export default function Timeline(props: Props) {
   const { project, peaks, pixelsPerSecond: pps, position, follow, selection, selectedId, onSeek, onZoom, onSelect } = props;
   const scroller = useRef<HTMLDivElement>(null);
+  /** Heard, like REAPER: with any song soloed only soloed songs are; otherwise every song not muted. */
+  const isHeard = (songId: string) => (props.soloed.size > 0 ? props.soloed.has(songId) : !props.muted.has(songId));
   /** A press in the ruler: a click moves the playhead, a drag selects time. */
   const rulerPress = useRef<{ x0: number; t0: number; moved: boolean } | null>(null);
   const end = mixLength(project);
@@ -146,8 +153,17 @@ export default function Timeline(props: Props) {
         </div>
 
         {project.songs.map((song, i) => (
-          <div className="row" key={song.id} style={{ height: ROW_HEIGHT }}>
-            <SongHead song={song} color={SONG_COLORS[i % SONG_COLORS.length]} width={HEAD_WIDTH} edits={props.songEdits} />
+          <div className={isHeard(song.id) ? 'row' : 'row silent'} key={song.id} style={{ height: ROW_HEIGHT }}>
+            <SongHead
+              song={song}
+              color={SONG_COLORS[i % SONG_COLORS.length]}
+              mute={props.muted.has(song.id)}
+              solo={props.soloed.has(song.id)}
+              onMute={() => props.onToggleListen(song.id, 'mute')}
+              onSolo={() => props.onToggleListen(song.id, 'solo')}
+              width={HEAD_WIDTH}
+              edits={props.songEdits}
+            />
             <div
               className="lane"
               style={{ width }}

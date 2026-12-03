@@ -63,19 +63,31 @@ What the project file needs for this: per song a time signature and the "1" posi
 
 ### Speed and volume (piece 3, built 2026-12-02)
 
-Interviewed and picked 2026-12-02. Mockup: `/mockups/speed-volume/` (the user picked look 3 with the speed icon, shown there as "Picked").
+Interviewed and picked 2026-12-02. Mockup: `/mockups/speed-volume/` (the user picked look 3 with the speed icon, shown there as "Picked"; Speed then became a slider, no new mockup).
 
 - **For the whole song:** one Speed and one Volume per song; every piece of it follows.
-- **In the song row's left header, stacked** (the user's layout): the name; **Volume**, a speaker icon and a slider; **Speed**, a dial icon and a − 100% + pill. The song's length moved into the name's tooltip. Rows are 84 px tall (were 72) so the three lines fit.
+- **In the song row's left header, stacked** (the user's layout): the name; **Volume**, a speaker icon and a slider; **Speed**, a dial icon and a slider. Each slider shows its value to the right. The song's length moved into the name's tooltip. Rows are 84 px tall (were 72) so the three lines fit.
 - **Volume: 0%–100%**, never louder than the file (the user's pick). What's heard is the slider squared, so equal slider steps sound like roughly equal changes (Claude's choice, easy to change: `volumeGain` in [project.ts](../../src/project/project.ts)). The waveform shrinks with it. Heard live while dragging, without a restart.
-- **Speed: 1% a click, 50%–150%**, same pitch. Hold − / + to repeat; click the number to type one. While playing, a new speed is heard once the button is let go.
+- **Speed: a slider in 10% steps, 50%–150%**, same pitch (changed 2026-12-02 after the user saw it live; it was − / + by 1%). **Click the percentage to type any speed** (whole percents; Enter applies, Esc cancels; a number outside 50–150 is kept within it). A typed 87% shows as 87%, with the slider at its nearest step. While playing, a new speed is heard once the slider is let go.
 - **Slowing a song makes its pieces longer, and each piece after the song's first slides** to where it would start at the new speed: pieces that touched still touch, gaps stretch with the speed.
 - **Fades keep their length as heard** (a 2 s fade stays 2 s at any speed; still at most half the piece).
-- Double-click the slider or the speed number: back to 100%. A value other than 100% shows in yellow.
-- **Undo:** a whole slider drag, a whole hold of − / +, or a typed number is one step.
+- Double-click a slider: back to 100%. A value other than 100% shows in yellow.
+- **Undo:** a whole slider drag or a typed number is one step.
 - **Stored per song:** `Song.speed` (1 = 100%) and `Song.volume` (0..1, the slider). Clips keep song seconds (`srcIn`/`srcOut`) and timeline seconds (`start`, fades); a timeline second plays `speed` song seconds.
 - **Playback:** a song at 100% plays straight from its audio, as before. At any other speed each piece plays through the live speed tool, fed the song a piece at a time with censored stretches already backward ([stretchVoice.ts](../../src/audio/stretchVoice.ts), [material.ts](../../src/audio/material.ts)), like the long-show test. Checked in the browser: steady sound for 26 s at 80% (past the first 10 s piece), volume at 50% heard at a quarter of the level, loop at 80%. **Not heard by the user yet**, and not tried on the Dell or a Chromebook.
 - Export (piece 5) will render the speed offline.
+
+### Meter, Mute and Solo (built 2026-12-02)
+
+Asked for by the user from REAPER's track header; interviewed, then layout 1 of `/mockups/mute-solo/` picked.
+
+- **On the right of each song's header, like REAPER:** a level meter, then **M** (Mute) over **S** (Solo). The header is 260 px wide (was 220) so the sliders aren't squeezed.
+- **Listening only:** Mute and Solo change what's heard while editing. They aren't saved in the project, aren't undo steps, and don't affect export. Opening a new song clears them.
+- **Solo like REAPER:** with any song soloed, only soloed songs are heard; Solo wins over Mute. M turns red, S yellow.
+- **A song that won't be heard** (muted, or another song soloed) has its pieces drawn faded.
+- **The meter shows what's heard:** left and right bars, after Volume, fades and Mute; green, then yellow, then red near the top. A decibel scale, −60 dB at the bottom to 0 dB at the top; a bar falls back slowly (about 1.5 s top to bottom). Still when stopped.
+- **Cost (the user asked that the eye candy stays cheap):** per song, one splitter and two level readers (`AnalyserNode`, 256 samples). The frame loop that already moves the playhead reads them and sets each bar's height with a CSS variable, with no React redraw. A read took well under a thousandth of a millisecond on the desktop. Nothing runs while stopped. Code: `levels()` in [playback.ts](../../src/audio/playback.ts), `drawMeters` in [EditorApp.tsx](../../src/editor/EditorApp.tsx).
+- No keys for Mute / Solo for now (S is Split).
 
 ### Keys
 

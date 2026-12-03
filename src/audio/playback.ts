@@ -6,7 +6,8 @@
 //
 // Speed (piece 3): a song at 100% plays straight from its decoded audio. At any other speed each
 // clip plays through a live speed tool (stretchVoice.ts), fed a piece at a time. Volume is a gain
-// per clip that follows the song's slider, and changes while playing without a restart (setVolumes).
+// per clip that follows the song's slider and its Mute / Solo, and changes while playing without a
+// restart (setLevels). After it, each song feeds its meter (two level readers, left and right).
 //
 // Memory (docs/LESSONS.md, "Audio"): about 23 MB per decoded stereo minute. Step 1 holds one whole
 // song (a 4-minute song is about 85 MB at 44.1 kHz); with many songs (step 2) only the parts in use
@@ -62,6 +63,18 @@ function reversed(song: AudioBuffer, censor: Censor): AudioBuffer {
 /** How far ahead of time the next pass of a loop is scheduled. */
 const LOOK_AHEAD = 1;
 
+/** A song's meter: its sound split into left and right, each read by a level reader. */
+interface Meter {
+  input: ChannelSplitterNode;
+  sides: AnalyserNode[];
+}
+/** Samples read per side each frame (the smallest useful size: the meter is for the eye only). */
+const METER_SAMPLES = 256;
+const meterBuffer = new Float32Array(METER_SAMPLES);
+
+/** Who's heard (Mute / Solo, decided 2026-12-02: listening only, not part of the project). */
+export type Heard = (songId: string) => boolean;
+
 /** What one scheduled stretch of the mix holds: its loop-seam node and each clip's volume node. */
 interface Scheduled {
   seam: AudioNode;
@@ -77,6 +90,8 @@ export class Playback {
   /** Goes up at every stop, so a speed tool that's ready after a stop is let go at once. */
   private generation = 0;
   private feedTimer: number | undefined;
+  private heard: Heard = () => true;
+  private meters = new Map<string, Meter>();
   private segments: Segment[] = [];
   private pausedAt = 0;
   private playing = false;
@@ -161,10 +176,11 @@ export class Playback {
       const buffer = songs.get(play.clip.songId);
       if (!buffer) continue;
       const song = project.songs.find((s) => s.id === play.clip.songId);
-      // Volume: the song's slider, changed live by setVolumes.
+      // Volume: the song's slider (and Mute / Solo), changed live by setLevels.
       const volume = ctx.createGain();
-      volume.gain.value = volumeGain(song?.volume ?? 1);
+      volume.gain.value = this.heard(play.clip.songId) ? volumeGain(song?.volume ?? 1) : 0;
       volume.connect(seam);
+      volume.connect(this.meter(play.clip.songId).input);
       entry.volumes.push({ songId: play.clip.songId, node: volume });
       // Fades: the clip's loudness over time, as straight lines between points (timeline seconds).
       const gain = ctx.createGain();
@@ -230,15 +246,59 @@ export class Playback {
     }
   }
 
-  /** Follows each song's Volume slider while playing (a quick glide, so a drag doesn't crackle). */
-  setVolumes(project: Project): void {
+  /**
+   * Follows each song's Volume slider and Mute / Solo while playing (a quick glide, so a drag
+   * doesn't crackle), and remembers who's heard for what plays next.
+   */
+  setLevels(project: Project, heard: Heard): void {
+    this.heard = heard;
     const now = audioContext().currentTime;
     for (const { volumes } of this.scheduled) {
       for (const { songId, node } of volumes) {
         const song = project.songs.find((s) => s.id === songId);
-        if (song) node.gain.setTargetAtTime(volumeGain(song.volume), now, 0.02);
+        if (song) node.gain.setTargetAtTime(heard(songId) ? volumeGain(song.volume) : 0, now, 0.02);
       }
     }
+  }
+
+  /** A song's meter, made the first time it's needed and kept (a few small nodes per song). */
+  private meter(songId: string): Meter {
+    let meter = this.meters.get(songId);
+    if (!meter) {
+      const ctx = audioContext();
+      const input = ctx.createChannelSplitter(2);
+      const sides = [0, 1].map((side) => {
+        const reader = ctx.createAnalyser();
+        reader.fftSize = METER_SAMPLES;
+        input.connect(reader, side);
+        return reader;
+      });
+      meter = { input, sides };
+      this.meters.set(songId, meter);
+    }
+    return meter;
+  }
+
+  /**
+   * The loudest sample each song's meter heard just now, left and right (0..1). Read once per
+   * screen frame while playing. (A splitter always takes two channels in, so a one-channel song
+   * shows the same on both sides.)
+   */
+  levels(): Map<string, [number, number]> {
+    const out = new Map<string, [number, number]>();
+    for (const [songId, { sides }] of this.meters) {
+      const [left, right] = sides.map((reader) => {
+        reader.getFloatTimeDomainData(meterBuffer);
+        let peak = 0;
+        for (let i = 0; i < METER_SAMPLES; i++) {
+          const v = Math.abs(meterBuffer[i]);
+          if (v > peak) peak = v;
+        }
+        return peak;
+      });
+      out.set(songId, [left, right]);
+    }
+    return out;
   }
 
   /** Stops and keeps the playhead where it is. */
