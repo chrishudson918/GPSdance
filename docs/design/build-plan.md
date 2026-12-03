@@ -34,7 +34,7 @@ How the real app gets built: in what order, what the first runnable version hold
 
 **Built for many songs from the start:** the project file (`project.json`) and the edit model hold a list of songs even though step 1 shows only one, so step 2 adds to the screen and leaves the file alone. Audio follows the memory rule: only the parts in use are kept in memory, and the overview uses small pre-drawn waveforms.
 
-**Reviewed after the user tries it with real audio** (from [editor.md](editor.md)): which toolbar buttons to keep, dragging row height, mouse-wheel zoom and Shift + scroll.
+**Reviewed after the user tries it with real audio** (from [editor.md](editor.md)): which toolbar buttons to keep, dragging row height. (Mouse-wheel zoom, Shift + scroll and row height by Ctrl + wheel were built 2026-12-02: editor.md "Zoom".)
 
 ### Pieces the user tries on the Dell
 

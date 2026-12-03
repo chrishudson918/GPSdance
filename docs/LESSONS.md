@@ -37,6 +37,7 @@ These were learned on sportio-tv and still apply here.
 
 ## Editor (React)
 
+- **React's `onWheel` can't stop the page from scrolling or zooming** (React listens to wheel events as "passive"). The timeline's wheel zoom uses a native `addEventListener('wheel', …, { passive: false })` in [Timeline.tsx](../src/editor/Timeline.tsx); keep it that way, or Ctrl + wheel zooms the whole browser page. (2026-12-02)
 - **A focused button answers Space with its own click.** After clicking Split, Space split again instead of playing. Toolbar and transport buttons call `preventDefault()` on `mousedown` (in [EditorApp.tsx](../src/editor/EditorApp.tsx)) so they never take focus; keep that for new toolbar buttons. Found 2026-12-02.
 
 ## Google (sign-in, Picker, Drive)
