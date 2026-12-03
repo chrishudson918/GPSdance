@@ -9,11 +9,15 @@
 // per clip that follows the song's slider and its Mute / Solo, and changes while playing without a
 // restart (setLevels). After it, each song feeds its meter (two level readers, left and right).
 //
+// Click track (piece 4): while playing, clicks on the project's grid are scheduled a little ahead on
+// the audio clock (like the loop), straight to the speakers: never into a meter or the export.
+//
 // Memory (docs/LESSONS.md, "Audio"): about 23 MB per decoded stereo minute. Step 1 holds one whole
 // song (a 4-minute song is about 85 MB at 44.1 kHz); with many songs (step 2) only the parts in use
 // may be kept.
 
 import { censorPieces, clipsFrom, fadePoints, mixLength, volumeGain, type Censor, type Project } from '../project/project';
+import { clicksIn } from './clicks';
 import { loopPlan, mixTimeAt, type Segment, type TimeRange } from './loop';
 import { SEAM } from './material';
 import { STRETCH_LEAD, StretchVoice } from './stretchVoice';
@@ -72,6 +76,17 @@ interface Meter {
 const METER_SAMPLES = 256;
 const meterBuffer = new Float32Array(METER_SAMPLES);
 
+/** How far ahead clicks are scheduled, and how often more are added. */
+const CLICK_AHEAD = 0.3;
+const CLICK_EVERY = 100; // ms
+
+/** The click track's settings: on or off, its volume slider (0..1), and a beat's length in mix seconds (null: no BPM yet). */
+export interface ClickTrack {
+  on: boolean;
+  volume: number;
+  beat: number | null;
+}
+
 /** Who's heard (Mute / Solo, decided 2026-12-02: listening only, not part of the project). */
 export type Heard = (songId: string) => boolean;
 
@@ -97,6 +112,13 @@ export class Playback {
   private playing = false;
   private endTimer: number | undefined;
   private loopTimer: number | undefined;
+  private clickTimer: number | undefined;
+  private clickTrack: ClickTrack = { on: false, volume: 0.6, beat: null };
+  /** All clicks go through this, so turning the click track off or down is heard at once. */
+  private clickGain: GainNode | undefined;
+  /** Audio time up to which clicks have been scheduled. */
+  private clicksUntil = 0;
+  private clickNodes = new Set<OscillatorNode>();
 
   /** Called when playback stops by itself at the end of the mix. */
   onEnded: () => void = () => {};
@@ -128,6 +150,9 @@ export class Playback {
     if (stretched) this.feedTimer = window.setInterval(() => this.feedVoices(), 250);
     this.schedule(project, songs, { at: startAt, from, to: plan.firstTo }, false, !!plan.loop);
     this.playing = true;
+    this.clicksUntil = 0;
+    this.scheduleClicks();
+    this.clickTimer = window.setInterval(() => this.scheduleClicks(), CLICK_EVERY);
 
     const repeat = plan.loop;
     if (!repeat) {
@@ -261,6 +286,49 @@ export class Playback {
     }
   }
 
+  /** Changes the click track; heard at once (a click already scheduled is silenced when it's turned off). */
+  setClickTrack(track: ClickTrack): void {
+    this.clickTrack = track;
+    if (this.clickGain) this.clickGain.gain.setTargetAtTime(clickLevel(track), audioContext().currentTime, 0.01);
+  }
+
+  /** Schedules the clicks due in the next moment, across every stretch of the mix (loop passes too). */
+  private scheduleClicks(): void {
+    const ctx = audioContext();
+    const horizon = ctx.currentTime + CLICK_AHEAD;
+    const { on, beat } = this.clickTrack;
+    if (on && beat) {
+      if (!this.clickGain) {
+        this.clickGain = ctx.createGain();
+        this.clickGain.connect(ctx.destination);
+      }
+      this.clickGain.gain.value = clickLevel(this.clickTrack);
+      for (const seg of this.segments) {
+        for (const click of clicksIn(seg, this.clicksUntil, horizon, beat)) this.click(click.at, click.accent);
+      }
+    }
+    this.clicksUntil = horizon;
+  }
+
+  /** One short beep: higher on a measure's first beat. */
+  private click(at: number, accent: boolean): void {
+    const ctx = audioContext();
+    const tone = ctx.createOscillator();
+    tone.frequency.value = accent ? 1760 : 1100;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(1, at + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+    tone.connect(env).connect(this.clickGain!);
+    tone.start(at);
+    tone.stop(at + 0.06);
+    tone.onended = () => {
+      env.disconnect();
+      this.clickNodes.delete(tone);
+    };
+    this.clickNodes.add(tone);
+  }
+
   /** A song's meter, made the first time it's needed and kept (a few small nodes per song). */
   private meter(songId: string): Meter {
     let meter = this.meters.get(songId);
@@ -323,6 +391,17 @@ export class Playback {
     window.clearTimeout(this.endTimer);
     window.clearInterval(this.loopTimer);
     window.clearInterval(this.feedTimer);
+    window.clearInterval(this.clickTimer);
+    for (const tone of this.clickNodes) {
+      tone.onended = null;
+      try {
+        tone.stop();
+      } catch {
+        // Already stopped.
+      }
+      tone.disconnect();
+    }
+    this.clickNodes.clear();
     this.generation++;
     for (const voice of this.voices) voice.stop();
     this.voices.clear();
@@ -342,3 +421,6 @@ export class Playback {
     this.playing = false;
   }
 }
+
+/** How loud the clicks are for the click-volume slider (squared, like Volume; at most half of full scale). */
+const clickLevel = ({ on, volume }: ClickTrack): number => (on ? 0.5 * volume * volume : 0);

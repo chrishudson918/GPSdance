@@ -8,18 +8,22 @@
 // The pointer shows which one a drag will do. The Editor turns drags into edits (EditorApp.tsx).
 // Censored stretches (played backward) show red stripes and a red name strip; click one to pick
 // it, then drag its white edges to adjust it.
+// The project's grid (piece 4): measure numbers in the ruler under the time, and grid lines across
+// the rows behind the pieces. With Snap on, clicking or selecting time lands on a grid line (the
+// Editor snaps the drags of pieces).
 
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { TimeRange } from '../audio/loop';
 import { peakBetween, type Peaks } from '../audio/peaks';
+import { BEATS_PER_MEASURE, beatLength, gridDensity, type GridSize } from '../project/grid';
 import { clipLength, mixLength, volumeGain, type Censor, type Clip, type Project, type Song } from '../project/project';
 import { formatTime, rulerStep } from './format';
-import SongHead, { type SongEdits } from './SongHead';
+import SongHead, { type BpmStatus, type SongEdits } from './SongHead';
 
 /** 260 px since the meter and Mute / Solo came in (was 220), so the sliders aren't squeezed. */
 export const HEAD_WIDTH = 260;
-/** 84 px since piece 3 (was 72), so the header's name, Volume and Speed lines fit. */
-const ROW_HEIGHT = 84;
+/** 110 px since piece 4 (was 84), so the header's fourth line, the BPM chip, fits. */
+const ROW_HEIGHT = 110;
 const CLIP_TOP = 18; // the colored name bar on each clip
 /** Canvases are drawn in tiles no wider than this (browsers limit a canvas's size). */
 const TILE_WIDTH = 2048;
@@ -65,6 +69,13 @@ interface Props {
   muted: Set<string>;
   soloed: Set<string>;
   onToggleListen: (songId: string, which: 'mute' | 'solo') => void;
+  /** Where finding each song's BPM is (by song ID). */
+  bpmStatus: Map<string, BpmStatus>;
+  /** The grid's BPM as heard (null: no BPM yet, no grid) and its size. */
+  gridBpm: number | null;
+  gridSize: GridSize;
+  /** A clicked or selected time, put on the nearest grid line when Snap is on (as it is otherwise). */
+  snap: (seconds: number) => number;
 }
 
 export default function Timeline(props: Props) {
@@ -90,7 +101,8 @@ export default function Timeline(props: Props) {
   }, [position, follow, pps]);
 
   const timeAt = (event: PointerEvent<HTMLElement>) =>
-    Math.max(0, (event.clientX - event.currentTarget.getBoundingClientRect().left) / pps);
+    props.snap(Math.max(0, (event.clientX - event.currentTarget.getBoundingClientRect().left) / pps));
+  const gridLines = props.gridBpm ? gridBackground(props.gridBpm, props.gridSize, pps) : undefined;
 
   function rulerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -118,8 +130,7 @@ export default function Timeline(props: Props) {
 
   function seekFromClick(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    onSeek(Math.max(0, (event.clientX - rect.left) / pps));
+    onSeek(timeAt(event));
   }
 
   return (
@@ -148,6 +159,7 @@ export default function Timeline(props: Props) {
               <div className="sel-band" style={{ left: selection.start * pps, width: (selection.end - selection.start) * pps }} />
             )}
             <Ruler total={total} pps={pps} />
+            {props.gridBpm && <Measures total={total} pps={pps} bpm={props.gridBpm} />}
             <div className="ph-head" style={{ left: position * pps }} />
           </div>
         </div>
@@ -163,10 +175,11 @@ export default function Timeline(props: Props) {
               onSolo={() => props.onToggleListen(song.id, 'solo')}
               width={HEAD_WIDTH}
               edits={props.songEdits}
+              bpmStatus={props.bpmStatus.get(song.id) ?? 'done'}
             />
             <div
-              className="lane"
-              style={{ width }}
+              className={gridLines ? 'lane grid' : 'lane'}
+              style={{ width, ['--grid' as string]: gridLines }}
               onPointerDown={(event) => {
                 onSelect(null);
                 seekFromClick(event);
@@ -208,6 +221,39 @@ export default function Timeline(props: Props) {
     </div>
   );
 }
+
+/**
+ * The grid lines across a row, as repeating stripes (no element per line): measures brightest, then
+ * beats, then the grid size's lines. Lines closer than about 6 px are left out (gridDensity).
+ */
+function gridBackground(bpm: number, size: GridSize, pps: number): string {
+  const { step, beat, labelEvery } = gridDensity(bpm, size, pps);
+  const beatPx = beatLength(bpm) * pps;
+  const measurePx = beatPx * BEATS_PER_MEASURE;
+  const stripes = (period: number, color: string) => `repeating-linear-gradient(to right, ${color} 0 1px, transparent 1px ${period}px)`;
+  const layers = [stripes(measurePx * (measurePx >= 6 ? 1 : labelEvery), 'rgba(255,255,255,.22)')];
+  if (beat) layers.push(stripes(beatPx, 'rgba(255,255,255,.09)'));
+  if (step && step * pps < beatPx - 0.5) layers.push(stripes(step * pps, 'rgba(255,255,255,.045)'));
+  return layers.join(', ');
+}
+
+/** Measure numbers in the ruler, under the time (only as many as fit), and a short tick per beat. */
+const Measures = memo(function Measures({ total, pps, bpm }: { total: number; pps: number; bpm: number }) {
+  const { beat: showBeats, labelEvery } = gridDensity(bpm, '1/4', pps);
+  const beat = beatLength(bpm);
+  const marks = [];
+  for (let k = 0; k * beat <= total; k++) {
+    const left = k * beat * pps;
+    if (k % (BEATS_PER_MEASURE * labelEvery) === 0) {
+      marks.push(
+        <div key={k} className="mtick" style={{ left }}>
+          {k / BEATS_PER_MEASURE + 1}
+        </div>,
+      );
+    } else if (showBeats) marks.push(<div key={k} className="btick" style={{ left }} />);
+  }
+  return <>{marks}</>;
+});
 
 const Ruler = memo(function Ruler({ total, pps }: { total: number; pps: number }) {
   const { major, minor } = rulerStep(pps);
@@ -307,7 +353,7 @@ function ClipView({ clip, song, peaks, pps, color, selected, timeline }: ClipPro
     // A plain click on the clip also moves the playhead there (handy before Split).
     if (!d.moved && d.kind === 'move') {
       const rect = event.currentTarget.getBoundingClientRect();
-      timeline.onSeek(clip.start + (event.clientX - rect.left) / pps);
+      timeline.onSeek(timeline.snap(clip.start + (event.clientX - rect.left) / pps));
     }
   }
 

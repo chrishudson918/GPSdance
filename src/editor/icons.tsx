@@ -60,6 +60,27 @@ const PATHS = {
       <path d="M12 18l4-6" />
     </>
   ),
+  // Piece 4 (mockup /mockups/bpm-grid/): Snap's magnet, the click track's metronome, the BPM chip's note.
+  magnet: (
+    <>
+      <path d="M6 4v8a6 6 0 0 0 12 0V4" />
+      <path d="M6 4h4v8a2 2 0 0 0 4 0V4h4" />
+      <path d="M6 8h4M14 8h4" strokeWidth="3" />
+    </>
+  ),
+  metronome: (
+    <>
+      <path d="M9 3h6l4 18H5z" />
+      <path d="M12 16l5-9" />
+      <path d="M7.5 16h9" />
+    </>
+  ),
+  note: (
+    <>
+      <path d="M14 3v11.5a3.5 3.5 0 1 1-2-3.16V3h2z" fill="currentColor" stroke="none" />
+      <path d="M14 3l5 2v3l-5-2z" fill="currentColor" stroke="none" />
+    </>
+  ),
   undo: (
     <>
       <path d="M9 14L4 9l5-5" />

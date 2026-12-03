@@ -44,6 +44,7 @@ describe('withOnlySong', () => {
 describe('clipsFrom', () => {
   const p: Project = {
     title: 't',
+    bpm: null,
     songs: [],
     clips: [
       { id: 'a', songId: 's', srcIn: 10, srcOut: 40, start: 0, fadeIn: 0, fadeOut: 0 },
@@ -71,7 +72,8 @@ describe('edits', () => {
   const clip: Clip = { id: 'c', songId: 's', srcIn: 20, srcOut: 60, start: 5, fadeIn: 4, fadeOut: 6 };
   const p: Project = {
     title: 't',
-    songs: [{ id: 's', name: 'S', driveId: 'd', path: 'x', duration: 100, censors: [], speed: 1, volume: 1 }],
+    bpm: null,
+    songs: [{ id: 's', name: 'S', driveId: 'd', path: 'x', duration: 100, censors: [], speed: 1, volume: 1, bpm: null }],
     clips: [clip],
   };
   const only = (x: Project) => x.clips[0];

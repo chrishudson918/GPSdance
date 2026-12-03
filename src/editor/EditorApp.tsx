@@ -5,22 +5,30 @@
 // Censor (2026-12-02): select time, click Censor (C) and that stretch plays backward.
 // Piece 3 (2026-12-02): Volume and Speed (same pitch) sliders in each song's row header, plus a
 // level meter and Mute / Solo (listening only) on its right.
+// Piece 4 (2026-12-02): the BPM is found when a song opens and becomes the project's grid (measure
+// 1 at 0:00, 4/4, following Speed); measures in the ruler and clock; Snap and the grid size in the
+// toolbar; a click track by the clock (listening only).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { findBpm } from '../audio/bpm';
 import { glideSpeed, type TimeRange } from '../audio/loop';
 import { computePeaks, type Peaks } from '../audio/peaks';
 import { decodeSong, Playback } from '../audio/playback';
 import { downloadFile, DriveError, loadGoogle, pickFile, signIn, signOut, type Session } from '../google/google';
+import { beatLength, formatPlace, GRID_SIZES, gridPlace, gridStep, snapToGrid, type GridSize } from '../project/grid';
 import {
   censorSelection,
   clipAt,
   deleteClip,
   emptyProject,
+  endIn,
   findClip,
+  heardBpm,
   mixLength,
   moveClip,
   removeCensor,
   resizeCensor,
+  setBpm,
   setFades,
   setSpeed,
   setVolume,
@@ -33,9 +41,9 @@ import {
   type Project,
 } from '../project/project';
 import FadeDialog from './FadeDialog';
-import { finishDrag, preview, record, redo, startHistory, undo, type History } from './history';
+import { changeAll, finishDrag, preview, record, redo, startHistory, undo, type History } from './history';
 import { Icon } from './icons';
-import type { SongEdits } from './SongHead';
+import type { BpmStatus, SongEdits } from './SongHead';
 import Timeline, { HEAD_WIDTH, type DragKind } from './Timeline';
 import Transport from './Transport';
 
@@ -56,20 +64,32 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** A drag turned into an edit, measured from the project as it was when the drag began. */
-function applyDrag(before: Project, kind: DragKind, clipId: string, by: number, censorId: string | null): Project {
+/**
+ * A drag turned into an edit, measured from the project as it was when the drag began. `snap` puts a
+ * time on the grid when Snap is on (piece 4): moving lands the piece's left edge on a line, trimming
+ * lands the dragged edge on one. Fades and censors don't snap.
+ */
+function applyDrag(
+  before: Project,
+  kind: DragKind,
+  clipId: string,
+  by: number,
+  censorId: string | null,
+  snap: (seconds: number) => number,
+): Project {
   const clip = findClip(before, clipId);
   if (!clip) return before;
+  const end = endIn(before, clip);
   switch (kind) {
     case 'censorStart':
     case 'censorEnd':
       return censorId ? resizeCensor(before, clip.songId, censorId, kind === 'censorStart' ? 'start' : 'end', by) : before;
     case 'move':
-      return moveClip(before, clipId, by);
+      return moveClip(before, clipId, snap(clip.start + by) - clip.start);
     case 'trimStart':
-      return trimStart(before, clipId, by);
+      return trimStart(before, clipId, snap(clip.start + by) - clip.start);
     case 'trimEnd':
-      return trimEnd(before, clipId, by);
+      return trimEnd(before, clipId, snap(end + by) - end);
     case 'fadeIn':
       return setFades(before, clipId, clip.fadeIn + by, clip.fadeOut);
     case 'fadeOut':
@@ -125,6 +145,12 @@ export default function EditorApp() {
   /** Mute and Solo: listening only (decided 2026-12-02), so not in the project or undo. */
   const [muted, setMuted] = useState<Set<string>>(new Set());
   const [soloed, setSoloed] = useState<Set<string>>(new Set());
+  /** Piece 4: where finding each song's BPM is; Snap and the grid size; the click track. View settings only. */
+  const [bpmStatus, setBpmStatus] = useState<Map<string, BpmStatus>>(new Map());
+  const [snapOn, setSnapOn] = useState(false);
+  const [gridSize, setGridSize] = useState<GridSize>('1/4');
+  const [clickOn, setClickOn] = useState(false);
+  const [clickVolume, setClickVolume] = useState(0.6);
   const playback = useRef(new Playback());
   /** Where play last started: Stop sends the playhead back here. */
   const playFrom = useRef(0);
@@ -139,6 +165,13 @@ export default function EditorApp() {
   const projectRef = useRef(project);
   projectRef.current = project;
   const selected = selectedId ? (findClip(project, selectedId) ?? null) : null;
+  /** The grid's BPM as heard (the project's BPM at the song's Speed), or null before one is found. */
+  const gridBpm = heardBpm(project);
+  /** With Snap on, a time goes to the nearest grid line. */
+  const snap = useCallback(
+    (t: number) => (snapOn && gridBpm ? snapToGrid(t, gridStep(gridBpm, gridSize)) : t),
+    [snapOn, gridBpm, gridSize],
+  );
   // The picked censor and its song (gone after an undo took it away).
   const pickedCensor = (() => {
     for (const song of project.songs) {
@@ -221,6 +254,11 @@ export default function EditorApp() {
     playback.current.setLevels(projectRef.current, heard);
   }, [songList, muted, soloed]);
 
+  // The click track follows the grid (a BPM fix or a Speed change) and its button and slider.
+  useEffect(() => {
+    playback.current.setClickTrack({ on: clickOn, volume: clickVolume, beat: gridBpm ? beatLength(gridBpm) : null });
+  }, [clickOn, clickVolume, gridBpm]);
+
   /** One edit that can be undone. */
   const edit = useCallback((change: (p: Project) => Project) => setHistory((h) => record(h, change(h.present))), []);
 
@@ -266,7 +304,21 @@ export default function EditorApp() {
     const placed = withOnlySong(projectRef.current, { name, driveId, duration: audio.duration });
     // A new song starts a new undo list (the old song's audio is let go, so its edits can't come back).
     setHistory(startHistory(placed));
-    setSongs(new Map([[placed.songs[0].id, { bytes, audio, peaks }]]));
+    const songId = placed.songs[0].id;
+    setSongs(new Map([[songId, { bytes, audio, peaks }]]));
+    // Find the BPM in the background (a couple of seconds); the song can be played and edited meanwhile.
+    setBpmStatus(new Map([[songId, 'finding']]));
+    findBpm(audio).then(
+      (bpm) => {
+        // Not an edit: put it in every undo step, so undo doesn't take it away (if the song is still open).
+        setHistory((h) => (h.present.songs.some((s) => s.id === songId) ? changeAll(h, (p) => setBpm(p, songId, bpm)) : h));
+        setBpmStatus((m) => new Map(m).set(songId, 'done'));
+      },
+      (err: unknown) => {
+        console.warn('No BPM found', err);
+        setBpmStatus((m) => new Map(m).set(songId, 'failed'));
+      },
+    );
     // Fit the whole song on the screen.
     const visible = (main.current?.clientWidth ?? 1000) - HEAD_WIDTH - 40;
     setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, visible / audio.duration)));
@@ -447,6 +499,7 @@ export default function EditorApp() {
       setHistory((h) => finishDrag(h, before));
       if (projectRef.current.clips !== before.clips) replayIfPlaying(projectRef.current);
     },
+    onBpm: (songId, bpm) => edit((p) => setBpm(p, songId, bpm)),
   };
 
   const undoEdit = useCallback(() => setHistory((h) => keepTitle(undo(h), h)), []);
@@ -512,7 +565,7 @@ export default function EditorApp() {
   return (
     // Toolbar and transport buttons never keep keyboard focus, so Space always means Play / Stop
     // (a focused button would answer Space with its own click).
-    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk, .ms') && e.preventDefault()}>
+    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk, .ms, .gridsize button') && e.preventDefault()}>
       <header className="header">
         <span className="logo">GPSdance</span>
         <input
@@ -580,6 +633,35 @@ export default function EditorApp() {
           <Icon name="censor" />
           <span>{pickedCensor ? 'Remove censor' : 'Censor'}</span>
         </button>
+        <span className="tb-sep" />
+        <button
+          type="button"
+          className={snapOn ? 'tb on' : 'tb'}
+          onClick={() => setSnapOn((on) => !on)}
+          disabled={!hasSong}
+          title={`Snap to the grid (${snapOn ? 'on' : 'off'}): moving, trimming and clicking land on grid lines${gridBpm ? '' : ' (once the BPM is found)'}`}
+          aria-pressed={snapOn}
+        >
+          <Icon name="magnet" />
+          <span>Snap</span>
+        </button>
+        <div className="gridsize" title="Grid lines: 1/4 is a beat">
+          <div className="seg" role="group" aria-label="Grid size">
+            {GRID_SIZES.map((size) => (
+              <button
+                type="button"
+                key={size}
+                className={size === gridSize ? 'on' : ''}
+                aria-pressed={size === gridSize}
+                disabled={!hasSong}
+                onClick={() => setGridSize(size)}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
+          <span className="muted">Grid</span>
+        </div>
         <span className="tb-hint">
           {!hasSong
             ? ''
@@ -621,8 +703,12 @@ export default function EditorApp() {
             }}
             onDrag={(kind, clipId, by, dragCensorId) => {
               const before = dragBefore.current;
-              if (before) setHistory((h) => preview(h, applyDrag(before, kind, clipId, by, dragCensorId)));
+              if (before) setHistory((h) => preview(h, applyDrag(before, kind, clipId, by, dragCensorId, snap)));
             }}
+            bpmStatus={bpmStatus}
+            gridBpm={gridBpm}
+            gridSize={gridSize}
+            snap={snap}
             songEdits={songEdits}
             muted={muted}
             soloed={soloed}
@@ -695,6 +781,11 @@ export default function EditorApp() {
         onGlide={startGlide}
         onGlideEnd={endGlide}
         onLoop={() => setLoop((on) => !on)}
+        place={gridBpm ? formatPlace(gridPlace(position, gridBpm)) : null}
+        clickOn={clickOn}
+        clickVolume={clickVolume}
+        onClick={() => setClickOn((on) => !on)}
+        onClickVolume={setClickVolume}
       />
 
       {fading && (

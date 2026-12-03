@@ -9,7 +9,7 @@ Clickable mockups: https://chrishudson918.github.io/GPSdance/mockups/editor/ (so
 - Dark look, bright song colors.
 - **One row per song**, staggered left to right.
 - **Fixed toolbar across the top** (icon + label buttons).
-- Song settings in each row's header: Volume and Speed stacked under the name (changed 2026-12-02, see "Speed and volume"); BPM comes in piece 4.
+- Song settings in each row's header: Volume and Speed stacked under the name (changed 2026-12-02, see "Speed and volume"), then the BPM chip (piece 4).
 - Trim by dragging a song's edges; Split at the playhead; drag to move.
 - Fades: REAPER-style handles (changed 2026-12-02, see "Editing rules as built"), or the Fade button.
 - **Overlap = crossfade.** Dragging a song so it overlaps the one before makes a crossfade; the Transition button changes it to beat-matched or a sound-effect bridge.
@@ -18,21 +18,21 @@ Clickable mockups: https://chrishudson918.github.io/GPSdance/mockups/editor/ (so
 
 Which toolbar buttons to keep is **not** final: see "Review once it's running" below.
 
-## Time, measures and 8-counts (decided 2026-11-18)
+## BPM, measures and the grid (piece 4, decided 2026-12-02)
 
-These change what a project file stores, so they were settled before the build.
+Interviewed and mocked up 2026-12-02 (`/mockups/bpm-grid/`). A first plan (below, "Set aside") was mocked up and dropped by the user as too much; this simpler one replaces it:
 
-- **Measures are shown together with the time** (changed 2026-12-02; the user: "the measures should be displayed in addition to the time"). Earlier plan: a toolbar switch cycling Time → Measures → 8-counts. How 8-counts are shown is to be settled in piece 4 (an 8-count = two 4/4 measures). The clock will show the measure in front of the time, like REAPER's `4.3.00 / 0:07.000`.
-- **The grid follows each song's own tempo.** Where the tempo changes, a **tempo flag** shows the new BPM on the ruler. It must look clearly different from the section flags ("Chorus", "Turn sequence"…). When back-to-back songs have been matched to the same BPM, there is no flag and no visual change.
-- **During an overlap the grid switches at the start of the next song** (the default). The overlap shows that two BPMs are playing at once, with an easy switch to show the first song's grid instead. The project **remembers that choice per overlap**.
-- **Beats per measure: per song, 4/4 by default**; 3/4 or 6/8 can be picked in the song's settings.
-- **The "1" of each song (its first downbeat).** The app guesses it; the user can fix it three ways: tap along on the "1", shift it one beat at a time with ◀ / ▶, or zoom in on the song and click where the "1" is.
-- **Snap to grid:** a toolbar button with a **magnet** icon, **off by default**. When on, a song snaps **by its "1"** to the grid lines, not by where the audio file starts; when off, songs move freely.
-- **Grid lines:** 1/2, 1/4, 1/8 or 1/16 notes, picked with buttons or a dropdown (mock up in piece 4).
+- **The BPM is found when a song is opened** ("Finding BPM…" for a couple of seconds) and becomes **the project's BPM**. Stored twice: the project's BPM (`Project.bpm`, the grid) and the song's own found BPM (`Song.bpm`), so step 2 can decide what a second song at another BPM does without changing the file.
+- **One grid for the project, like REAPER:** measure 1 starts at 0:00, 4/4 only. The song usually doesn't start on its "1", so **the user trims its start to the "1" and lines it up with a measure line** (Snap helps). The app doesn't guess the "1".
+- **The grid follows Speed:** 120 BPM at 80% = grid lines at 96 BPM, so the lines stay on the music.
+- **BPM chip** on its own line under the Speed slider ("♩ 120 BPM"): the BPM found. It doesn't move with Speed. **Click it to type a fix** (40-250; anything else changes nothing); a fix sets the song's and the project's BPM and is one undo step. Rows are 110 px tall for the fourth line.
+- **Ruler:** the time on top, measure numbers below. **Clock:** the measure before the time, like REAPER (`4.3.00` = measure 4, beat 3, hundredths of a beat).
+- **Snap:** a toolbar button with a **magnet**, **off by default**, and the grid size as four buttons **1/2 · 1/4 · 1/8 · 1/16** (1/4 = a beat). With Snap on: moving a piece (its left edge), trimming either edge, clicking the ruler and dragging a time selection land on grid lines. Censor edges and fades don't snap. Snap and the grid size are view settings: not saved, not undo steps.
+- **Click track:** a metronome button by the clock, with a small click-volume slider; a high click on each measure's first beat, a lower one on the other beats. **Listening only:** off when the app opens, not saved, never in the export.
 
-What the project file needs for this: per song a time signature and the "1" position (plus the BPM it already has); per overlap which grid to show. Tempo flags are worked out from the songs, not stored.
+### Set aside (2026-12-02, the user: "too confusing")
 
-- **8-counts in 3/4 and 6/8 count the felt beats** (decided 2026-12-01): 6/8 has 2 counts per measure (an 8-count = 4 measures); 3/4 has 1 count per measure, like a waltz step (an 8-count = 8 measures). Counts always line up with measures.
+From the first plan: 8-counts on the timeline (a switch, or a third ruler band); 3/4 and 6/8; a per-song "Beat" panel; a "1" flag fixed with ◀ / ▶, dragging or tap along; the header BPM tied to Speed (typing a BPM to set Speed); a grid per song with tempo flags and a "which grid during an overlap" switch. Each can come back later (the first mockup was replaced before it was saved; this list is its record).
 
 ## Editing rules as built (step 1, pieces 1–2 plus the 2026-12-02 rounds)
 
@@ -102,4 +102,3 @@ UX ideas from the user, to go over with real audio in the first build (none chan
 - Drag a row's edge to make song rows taller or shorter.
 - Mouse wheel / trackpad zooms in and out; Shift + scroll moves sideways.
 - Which toolbar buttons to include (the user has thoughts).
-- The look of tempo flags and the "two BPMs" overlap marker: mock up before building.

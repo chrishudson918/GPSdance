@@ -2,6 +2,8 @@
 // buttons without text, like REAPER's, and the clock as its own little display.
 //   Back to start (W) · Rewind / Fast forward (hold, or hold ← / →) · Play / Stop (Space) · Loop (L)
 // The buttons never take keyboard focus (EditorApp stops that), so Space always means Play / Stop.
+// Piece 4: the clock shows the measure before the time (REAPER's 4.3.00), and after the clock come
+// the click track's metronome button and its volume (listening only).
 
 import type { PointerEvent } from 'react';
 import { formatTime } from './format';
@@ -22,6 +24,13 @@ interface Props {
   onGlide: (direction: -1 | 1) => void;
   onGlideEnd: () => void;
   onLoop: () => void;
+  /** Where the playhead is on the grid ("4.3.00"), or null without a BPM. */
+  place: string | null;
+  clickOn: boolean;
+  /** The click volume slider, 0..1. */
+  clickVolume: number;
+  onClick: () => void;
+  onClickVolume: (volume: number) => void;
 }
 
 export default function Transport(props: Props) {
@@ -83,12 +92,37 @@ export default function Transport(props: Props) {
       >
         <Icon name="loop" size={18} />
       </button>
-      <div className="clock" title="Playhead position">
+      <div className="clock" title={props.place ? 'Playhead position: measure.beat, then the time' : 'Playhead position'}>
         <span className="clock-time">
+          {props.place && <span className="clock-meas">{props.place}</span>}
           {formatTime(position, true)} <span className="clock-of">/ {formatTime(length, true)}</span>
         </span>
         <span className={playing || gliding ? 'clock-state live' : 'clock-state'}>{state}</span>
       </div>
+      <button
+        type="button"
+        className={props.clickOn ? 'tk round on' : 'tk round'}
+        onClick={props.onClick}
+        disabled={!enabled}
+        title={`Click track: a click on every beat, higher on each measure's first (${props.clickOn ? 'on' : 'off'}). For listening only: never saved or exported.`}
+        aria-label="Click track"
+        aria-pressed={props.clickOn}
+      >
+        <Icon name="metronome" size={18} />
+      </button>
+      <label className="click-vol" title="How loud the clicks are">
+        Click
+        <input
+          type="range"
+          aria-label="Click volume"
+          min="0"
+          max="100"
+          value={Math.round(props.clickVolume * 100)}
+          disabled={!enabled}
+          onChange={(e) => props.onClickVolume(Number(e.target.value) / 100)}
+          onPointerUp={(e) => e.currentTarget.blur()}
+        />
+      </label>
     </div>
   );
 }

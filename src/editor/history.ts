@@ -39,3 +39,11 @@ export function redo<T>(h: History<T>): History<T> {
   if (next === undefined) return h;
   return { past: [...h.past, h.present], present: next, future: rest };
 }
+
+/**
+ * Changes every project in the history the same way, past and future too: for facts that aren't
+ * edits, like a song's BPM found after it opened, so undo never takes them away.
+ */
+export function changeAll<T>(h: History<T>, change: (state: T) => T): History<T> {
+  return { past: h.past.map(change), present: change(h.present), future: h.future.map(change) };
+}

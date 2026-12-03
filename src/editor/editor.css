@@ -166,3 +166,32 @@ button, input { font: inherit; color: inherit; }
 .num { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; width: 90px; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #fff; color: #111; padding: 9px 16px; border-radius: 10px; z-index: 60; font-size: 13px; box-shadow: 0 4px 20px rgba(0, 0, 0, .5); max-width: 80vw; }
 .tb.dim { opacity: .45; }
+
+/* ---- Piece 4: BPM chip, grid, snap, click track (mockup /mockups/bpm-grid/, picked 2026-12-02) ---- */
+/* The BPM chip, on its own line under Speed (lined up with the sliders, after the icons). */
+.bpm-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: 24px; height: 21px; padding: 0 7px 0 5px; border-radius: 6px;
+  background: var(--panel2); border: 1px solid var(--line); color: var(--text); font-size: 12px; font-weight: 600; cursor: text; white-space: nowrap; }
+.bpm-chip:hover { border-color: var(--muted); }
+.bpm-chip.busy { color: var(--muted); font-weight: 400; cursor: default; }
+.bpm-chip.busy:hover { border-color: var(--line); }
+.bpm-chip.missing { color: var(--sel); }
+.bpm-type { width: 52px; height: 17px; text-align: right; }
+/* Grid lines over the empty lane, behind the pieces: drawn as repeating stripes (EditorApp sets the
+   spacing), so a long song costs no extra elements. */
+.lane.grid { background-image: var(--grid); background-position: 0 0; }
+/* Measure numbers in the lower half of the ruler, under the time. */
+.mtick { position: absolute; top: 20px; bottom: 0; border-left: 1px solid #6b7080; font-size: 11px; font-weight: 600; color: var(--text); padding-left: 3px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.btick { position: absolute; bottom: 0; height: 6px; border-left: 1px solid var(--line); pointer-events: none; }
+/* Snap (magnet) on: yellow, like Loop. Grid size: four joined buttons under a label. */
+.tb.on { background: color-mix(in srgb, var(--sel) 22%, transparent); border-color: var(--sel); color: var(--sel); }
+.gridsize { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 58px; font-size: 12px; flex: none; }
+.gridsize .seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.gridsize .seg button { background: var(--panel2); border: 0; border-right: 1px solid var(--line); color: var(--text); padding: 4px 8px; cursor: pointer; font: inherit; font-size: 12px; }
+.gridsize .seg button:last-child { border-right: 0; }
+.gridsize .seg button.on { background: var(--accent); color: #0b0c0f; font-weight: 600; }
+.gridsize .seg button:disabled { opacity: .4; cursor: default; }
+/* The clock's measure, before the time (REAPER's 4.3.00). */
+.clock-meas { color: var(--sel); margin-right: 14px; }
+/* Click track: the metronome button and its volume, after the clock. */
+.click-vol { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); flex: none; }
+.click-vol input { width: 80px; accent-color: var(--sel); cursor: pointer; }

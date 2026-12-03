@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BPM and grid mockup · GPSdance</title>
+<!-- Mockup (2026-12-02), Editor piece 4: the user's picks. A first version with a per-song "Beat"
+     panel, a "1" flag, tap along and 8-counts was tried and dropped as too much; this is the simpler
+     plan the user chose instead:
+     - The BPM is found when the song is opened and becomes the project's BPM.
+     - One project grid, like REAPER: measure 1 starts at 0:00, 4/4 only. The user trims the song so
+       it starts on its "1" and lines it up with a measure line (Snap helps).
+     - A BPM chip under the Speed slider shows the song's found BPM; click it to type a fix. It
+       doesn't move with Speed, but the grid follows Speed (120 BPM at 80% = grid at 96).
+     - Ruler: time + measures. Clock: measure.beat + time. No 8-counts for now.
+     - Snap (magnet, off by default) + grid size buttons 1/2–1/16 in the toolbar.
+     - Click track: a metronome button + click volume by the clock; listening only.
+     One song cut into two pieces; the waveform is fake (bumps on the song's real beats, 120 BPM,
+     "1" at 3.2 s). Clicks are made in the page; nothing loads from outside. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --sel:#ffd166; --c:#4f8cff;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing:border-box; } html, body { margin:0; }
+  body { background:var(--bg); color:var(--text); font-size:14px; }
+  button, input { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:12px; flex-wrap:wrap; }
+  .pick span { color:var(--muted); }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:7px; padding:4px 9px; cursor:pointer; }
+
+  .app { margin:12px; border:1px solid var(--line); }
+  .toolbar { display:flex; align-items:center; gap:4px; padding:5px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tb { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:70px; height:54px; border-radius:10px; background:transparent; border:1px solid transparent; font-size:12px; cursor:pointer; }
+  .tb:hover { background:var(--panel2); border-color:var(--line); }
+  .tb.dim { opacity:.45; }
+  .tb svg { width:22px; height:22px; }
+  .tb.on { background:color-mix(in srgb, var(--sel) 22%, transparent); border-color:var(--sel); color:var(--sel); }
+  .tb-sep { width:1px; height:40px; background:var(--line); margin:0 6px; }
+  .gridsel { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12px; color:var(--muted); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+  .seg button { background:var(--panel2); border:0; border-right:1px solid var(--line); padding:4px 8px; cursor:pointer; font-size:12px; }
+  .seg button:last-child { border-right:0; }
+  .seg button.on { background:var(--accent); color:#0b0c0f; font-weight:600; }
+
+  .tl { overflow-x:auto; min-height:220px; }
+  .rrow, .row { display:flex; }
+  .corner { position:sticky; left:0; z-index:5; flex:none; width:260px; height:44px; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .ruler { position:relative; flex:none; height:44px; background:var(--panel); border-bottom:1px solid var(--line); cursor:text; overflow:hidden; }
+  .rk { position:absolute; border-left:1px solid var(--line); font-size:10px; color:var(--muted); padding-left:3px; white-space:nowrap; pointer-events:none; font-variant-numeric:tabular-nums; }
+  .rk.meas { color:var(--text); font-weight:600; border-color:#6b7080; }
+  .rowhead { position:sticky; left:0; z-index:4; flex:none; width:260px; height:110px; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding:7px 8px 7px 10px; display:flex; gap:8px; }
+  .hmain { flex:1; min-width:0; display:flex; flex-direction:column; gap:5px; }
+  .name { display:flex; align-items:center; gap:7px; font-weight:600; white-space:nowrap; overflow:hidden; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--c); flex:none; }
+  .line { display:flex; align-items:center; gap:6px; height:22px; font-size:12px; color:var(--muted); }
+  .line svg { width:18px; height:18px; flex:none; }
+  input[type=range] { flex:1; min-width:0; height:20px; margin:0; accent-color:var(--c); }
+  .num { min-width:36px; text-align:right; color:var(--text); font-variant-numeric:tabular-nums; }
+  .num.y { color:var(--sel); }
+  .chip { display:inline-flex; align-items:center; gap:5px; margin-left:24px; background:var(--panel2); border:1px solid var(--line); border-radius:6px; padding:0 7px 0 5px; height:21px; font-size:12px; font-weight:600; color:var(--text); cursor:text; }
+  .chip:hover { border-color:var(--muted); }
+  .chip svg { width:13px; height:13px; }
+  .chip.busy { color:var(--muted); font-weight:400; cursor:default; }
+  .chip input { width:52px; background:#0d0e11; border:1px solid var(--accent); border-radius:4px; padding:0 3px; font-size:12px; text-align:right; }
+  .side { display:flex; gap:5px; }
+  .meter { width:16px; background:#0d0e11; border:1px solid var(--line); border-radius:3px; }
+  .btns { display:flex; flex-direction:column; gap:4px; justify-content:center; }
+  .ms { width:22px; height:20px; border-radius:4px; border:1px solid var(--line); background:var(--panel2); font-size:11px; font-weight:700; padding:0; }
+
+  .lane { position:relative; flex:none; height:110px; background:var(--lane2); border-bottom:1px solid var(--line); }
+  .gl { position:absolute; top:0; bottom:0; width:0; border-left:1px solid rgba(255,255,255,.05); pointer-events:none; }
+  .gl.beat { border-color:rgba(255,255,255,.11); }
+  .gl.meas { border-color:rgba(255,255,255,.26); }
+  .clip { position:absolute; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, var(--c) 22%, #1c1e23); border:1px solid color-mix(in srgb, var(--c) 70%, #000); overflow:hidden; cursor:grab; touch-action:none; }
+  .clip.drag { outline:2px solid #fff; }
+  .clip-top { height:16px; background:var(--c); color:#111; font-size:11px; font-weight:600; padding:0 6px; white-space:nowrap; }
+  .clip canvas { position:absolute; left:0; top:16px; pointer-events:none; }
+  .edge { position:absolute; top:0; bottom:0; width:8px; cursor:ew-resize; z-index:2; }
+  .edge.l { left:0; } .edge.r { right:0; }
+  .ph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 4px rgba(0,0,0,.7); pointer-events:none; z-index:3; }
+
+  .transport { display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--panel); border-top:1px solid var(--line); }
+  .tbtn { width:34px; height:34px; border-radius:50%; background:var(--panel2); border:1px solid var(--line); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+  .tbtn.play { width:42px; height:42px; background:var(--accent); color:#0b0c0f; border-color:transparent; }
+  .tbtn svg { width:18px; height:18px; }
+  .tbtn.on { background:color-mix(in srgb, var(--sel) 30%, var(--panel2)); border-color:var(--sel); color:var(--sel); box-shadow:0 0 8px rgba(255,209,102,.5); }
+  .clock { background:#0d0e11; border:1px solid var(--line); border-radius:8px; padding:4px 12px; font-variant-numeric:tabular-nums; min-width:230px; }
+  .clock .big { font-size:20px; font-weight:600; }
+  .clock .meas { color:var(--sel); margin-right:10px; }
+  .clock .sub { font-size:11px; color:var(--muted); }
+  .clickvol { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+  .clickvol input { width:80px; flex:none; accent-color:var(--sel); }
+
+  .legend { margin:12px; max-width:900px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 16px; font-size:13px; line-height:1.6; }
+  .legend b { color:var(--sel); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <span>Your picks · Demo:</span>
+  <button id="import">Open the song again (finds the BPM)</button>
+  <button id="trim">Trim the start to the "1" for me</button>
+</div>
+
+<div class="app">
+  <div class="toolbar" id="toolbar"></div>
+  <div class="tl" id="tl"></div>
+  <div class="transport" id="transport"></div>
+</div>
+
+<div class="legend">
+  <div><b>The idea:</b> when a song is opened the app finds its BPM, and that becomes the project's grid: measure 1 starts at 0:00, 4/4. The song usually doesn't start on its "1", so you trim its start to the "1" and line it up with a measure line.</div>
+  <div><b>Try it:</b> press ▶ (or Space) with the metronome on (by the clock): the high click is each measure's first beat. The bumps in the waveform are the beats, and they don't sit on the grid lines yet. Drag the first piece's left edge to the first big bump (or use "Trim the start to the 1"), turn on Snap, and drag the piece to 0:00. Now the clicks and the music agree.</div>
+  <div><b>BPM chip</b> (under Speed): the BPM the app found. Click it to type a fix if it's wrong. It doesn't change with Speed, but the grid does: drag Speed to 80% and the grid lines spread out to match (96 BPM).</div>
+  <div><b>Snap</b> (magnet, off by default): moving and trimming a piece, and clicking the ruler, land on grid lines. Grid size: the 1/2 · 1/4 · 1/8 · 1/16 buttons.</div>
+  <div>Not in piece 4: 8-counts, 3/4 and 6/8, fixing the "1" with a flag. A second song at a different BPM is settled in step 2.</div>
+</div>
+
+<script>
+const PPS = 34;
+const SONG = { name: 'Warm Up Song', dur: 60, trueBpm: 120, trueOne: 3.2 };
+const st = {
+  bpm: 120, finding: false, editing: false, speed: 1,
+  pieces: [ { srcIn: 0, srcOut: 22, start100: 0 }, { srcIn: 28, srcOut: 56, start100: 25 } ],
+  snap: false, grid: '1/4', playing: false, ph: 0, metro: true, clickVol: 0.6,
+};
+const mod = (a, n) => ((a % n) + n) % n;
+const fmtT = (t) => { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(3).padStart(6, '0')}`; };
+const pct = (s) => `${Math.round(s * 100)}%`;
+const beatLen = () => 60 / (st.bpm * st.speed);                 // the grid follows Speed
+const step = () => ({ '1/2': 2, '1/4': 1, '1/8': 0.5, '1/16': 0.25 })[st.grid] * beatLen();
+const pStart = (p) => p.start100 / st.speed;
+const pLen = (p) => (p.srcOut - p.srcIn) / st.speed;
+const endT = () => Math.max(...st.pieces.map((p) => pStart(p) + pLen(p))) + 4;
+const snapT = (t) => (st.snap ? Math.round(t / step()) * step() : t);
+function where(t) { const k = t / beatLen() + 1e-6, kb = Math.floor(k); return { meas: Math.floor(kb / 4) + 1, beat: mod(kb, 4) + 1, frac: Math.min(99, Math.floor((k - kb) * 100)) }; }
+
+const ico = {
+  vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+  spd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 3v11.5a3.5 3.5 0 1 1-2-3.16V3h2z"/><path d="M14 3l5 2v3l-5-2z"/></svg>',
+  magnet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 4h4v8a2 2 0 0 0 4 0V4h4"/><path d="M6 8h4M14 8h4" stroke-width="3"/></svg>',
+  metro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6l4 18H5z"/><path d="M12 16l5-9"/><path d="M7.5 16h9"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+  start: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="3" height="14"/><path d="M20 5v14L8 12z"/></svg>',
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>',
+};
+
+function toolbar() {
+  const tb = (label, svg, cls = 'dim', id = '') => `<button class="tb ${cls}" ${id ? `id="${id}"` : ''}>${svg}<span>${label}</span></button>`;
+  document.getElementById('toolbar').innerHTML =
+    tb('Open', ico.box) + tb('Save', ico.box) + '<div class="tb-sep"></div>' + tb('Undo', ico.box) + tb('Redo', ico.box) + '<div class="tb-sep"></div>' +
+    tb('Split', ico.box) + tb('Fade', ico.box) + tb('Censor', ico.box) + '<div class="tb-sep"></div>' +
+    tb('Snap', ico.magnet, st.snap ? 'on' : '', 'snapbtn') +
+    `<div class="gridsel"><div class="seg">${['1/2', '1/4', '1/8', '1/16'].map((g) => `<button data-grid="${g}" class="${g === st.grid ? 'on' : ''}">${g}</button>`).join('')}</div><span>Grid</span></div>`;
+}
+
+function header() {
+  const chip = st.finding ? `<span class="chip busy">${ico.note}Finding BPM…</span>`
+    : st.editing ? `<span class="chip">${ico.note}<input id="bpmedit" value="${st.bpm}"> BPM</span>`
+    : `<span class="chip" id="chip" title="The BPM the app found. Click to type a fix.">${ico.note}${st.bpm} BPM</span>`;
+  return `<div class="hmain"><div class="name"><span class="dot"></span><span>${SONG.name}</span></div>` +
+    `<div class="line">${ico.vol}<input type="range" value="100"><span class="num">100%</span></div>` +
+    `<div class="line">${ico.spd}<input type="range" id="spd" min="50" max="100" step="10" value="${Math.round(st.speed * 100)}"><span class="num ${st.speed !== 1 ? 'y' : ''}">${pct(st.speed)}</span></div>` +
+    `<div class="line">${chip}</div></div>` +
+    `<div class="side"><div class="meter"></div><div class="btns"><button class="ms">M</button><button class="ms">S</button></div></div>`;
+}
+
+function timeline() {
+  const w = Math.ceil(endT() * PPS), b = beatLen();
+  let r = '';
+  for (let s = 0; s < endT(); s += 5) r += `<div class="rk" style="left:${s * PPS}px;top:0;height:16px">${fmtT(s).slice(0, -4)}</div>`;
+  for (let k = 0; k * b < endT(); k++) {
+    const x = k * b * PPS;
+    r += k % 4 === 0 ? `<div class="rk meas" style="left:${x}px;top:18px;height:26px">${k / 4 + 1}</div>` : `<div class="rk" style="left:${x}px;top:36px;height:8px"></div>`;
+  }
+  let g = '';
+  for (let i = 0; i * step() < endT(); i++) {
+    const k = (i * step()) / b, onBeat = Math.abs(k - Math.round(k)) < 1e-6;
+    g += `<div class="gl ${onBeat && Math.round(k) % 4 === 0 ? 'meas' : onBeat ? 'beat' : ''}" style="left:${i * step() * PPS}px"></div>`;
+  }
+  const clips = st.pieces.map((p, i) => `<div class="clip" data-p="${i}" style="left:${pStart(p) * PPS}px;width:${pLen(p) * PPS}px"><div class="edge l" data-e="l"></div><div class="edge r" data-e="r"></div><div class="clip-top">${SONG.name}${i ? ' (2)' : ''}</div><canvas data-c="${i}"></canvas></div>`).join('');
+  document.getElementById('tl').innerHTML =
+    `<div class="rrow"><div class="corner"></div><div class="ruler" id="ruler" style="width:${w}px">${r}<div class="ph" id="rph"></div></div></div>` +
+    `<div class="row"><div class="rowhead">${header()}</div><div class="lane" id="lane" style="width:${w}px">${g}${clips}<div class="ph" id="lph"></div></div></div>`;
+  document.querySelectorAll('canvas[data-c]').forEach((cv) => {
+    const p = st.pieces[cv.dataset.c], cw = Math.max(1, Math.round(pLen(p) * PPS)), h = 84;
+    cv.width = cw; cv.height = h; const ctx = cv.getContext('2d'); ctx.fillStyle = 'rgba(79,140,255,.85)';
+    for (let x = 0; x < cw; x++) {
+      const u = p.srcIn + (x / PPS) * st.speed; let a = 0.12 + 0.05 * Math.sin(u * 37);
+      if (u >= SONG.trueOne - 0.25) { const bl = 60 / SONG.trueBpm, kk = (u - SONG.trueOne) / bl, d = (kk - Math.round(kk)) * bl; a += (mod(Math.round(kk), 4) === 0 ? 0.85 : 0.55) * Math.exp(-Math.abs(d) * 30) + 0.1; }
+      a = Math.min(1, a); ctx.fillRect(x, h / 2 - (a * h) / 2, 1, a * h);
+    }
+  });
+}
+
+function transport() {
+  document.getElementById('transport').innerHTML =
+    `<button class="tbtn" id="tstart" title="Back to start (W)">${ico.start}</button>` +
+    `<button class="tbtn play" id="tplay" title="Play / Stop (Space)">${st.playing ? ico.stop : ico.play}</button>` +
+    `<div class="clock" id="clock"></div>` +
+    `<button class="tbtn ${st.metro ? 'on' : ''}" id="tmetro" title="Click track: high click on each measure's first beat (listening only, never in the export)">${ico.metro}</button>` +
+    `<div class="clickvol">Click<input type="range" id="cv" min="0" max="100" value="${Math.round(st.clickVol * 100)}"></div>`;
+}
+function updateClock() {
+  const w = where(st.ph);
+  document.getElementById('clock').innerHTML = `<div class="big"><span class="meas">${w.meas}.${w.beat}.${String(w.frac).padStart(2, '0')}</span>${fmtT(st.ph)}</div>` +
+    `<div class="sub">${st.playing ? 'Playing' : 'Stopped'}${st.metro ? ' · click on' : ''}</div>`;
+  for (const id of ['rph', 'lph']) { const el = document.getElementById(id); if (el) el.style.left = st.ph * PPS + 'px'; }
+}
+
+function render() { toolbar(); timeline(); transport(); updateClock(); wire(); }
+
+function wire() {
+  document.getElementById('snapbtn').onclick = () => { st.snap = !st.snap; render(); };
+  document.querySelectorAll('[data-grid]').forEach((b) => b.onclick = () => { st.grid = b.dataset.grid; render(); });
+  const spd = document.getElementById('spd');
+  spd.oninput = () => { st.speed = +spd.value / 100; render(); };
+  spd.ondblclick = () => { st.speed = 1; render(); };
+  const chip = document.getElementById('chip');
+  if (chip) chip.onclick = () => { st.editing = true; render(); const e = document.getElementById('bpmedit'); e.focus(); e.select(); };
+  const be = document.getElementById('bpmedit');
+  if (be) be.onkeydown = (e) => {
+    if (e.key === 'Escape') { st.editing = false; render(); }
+    if (e.key === 'Enter') { const v = parseFloat(be.value); if (v >= 40 && v <= 250) st.bpm = Math.round(v * 10) / 10; st.editing = false; render(); }
+  };
+  document.getElementById('tplay').onclick = () => (st.playing ? stopPlay() : startPlay());
+  document.getElementById('tstart').onclick = () => { const p = st.playing; if (p) stopPlay(); st.ph = 0; if (p) startPlay(); else updateClock(); };
+  document.getElementById('tmetro').onclick = () => { st.metro = !st.metro; transport(); wire(); updateClock(); };
+  document.getElementById('cv').oninput = (e) => { st.clickVol = +e.target.value / 100; };
+  document.querySelectorAll('.tbtn, .tb, .seg button').forEach((b) => b.onmousedown = (e) => e.preventDefault());
+  document.getElementById('ruler').onpointerdown = (e) => {
+    const r = e.currentTarget.getBoundingClientRect(); const p = st.playing; if (p) stopPlay();
+    st.ph = Math.max(0, snapT((e.clientX - r.left) / PPS)); if (p) startPlay(); else updateClock();
+  };
+  // Move a piece (body) or trim it (8 px edges); Snap puts the moved/trimmed edge on a grid line.
+  document.querySelectorAll('.clip').forEach((c) => c.onpointerdown = (e) => {
+    const p = st.pieces[c.dataset.p], edge = e.target.dataset.e, x0 = e.clientX;
+    const s0 = pStart(p), in0 = p.srcIn, out0 = p.srcOut;
+    c.setPointerCapture(e.pointerId); c.classList.add('drag');
+    c.onpointermove = (ev) => {
+      const dt = (ev.clientX - x0) / PPS;
+      if (edge === 'l') {
+        let ns = snapT(s0 + dt); ns = Math.max(s0 - in0 / st.speed, Math.min(ns, s0 + (out0 - in0) / st.speed - 0.1));
+        p.srcIn = in0 + (ns - s0) * st.speed; p.start100 = Math.max(0, ns) * st.speed;
+      } else if (edge === 'r') {
+        const end = snapT(s0 + (out0 - in0) / st.speed + dt);
+        p.srcOut = Math.min(SONG.dur, Math.max(p.srcIn + 0.1, p.srcIn + (end - s0) * st.speed));
+      } else {
+        p.start100 = Math.max(0, snapT(s0 + dt)) * st.speed;
+      }
+      c.style.left = pStart(p) * PPS + 'px'; c.style.width = pLen(p) * PPS + 'px';
+    };
+    c.onpointerup = () => { c.onpointermove = null; c.classList.remove('drag'); render(); };
+  });
+}
+
+/* fake play + click track */
+let ac = null, timer = null, t0 = 0, ph0 = 0, nextBeat = 0, from = 0;
+function click(when, accent) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = accent ? 1760 : 1100; g.gain.setValueAtTime(0, when);
+  g.gain.linearRampToValueAtTime(0.5 * st.clickVol * st.clickVol + 1e-4, when + 0.002); g.gain.exponentialRampToValueAtTime(1e-4, when + 0.05);
+  o.connect(g).connect(ac.destination); o.start(when); o.stop(when + 0.06);
+}
+function startPlay() {
+  ac = ac || new AudioContext(); ac.resume();
+  st.playing = true; from = st.ph; t0 = ac.currentTime; ph0 = st.ph; nextBeat = Math.ceil(st.ph / beatLen() - 1e-6);
+  transport(); wire(); updateClock();
+  timer = setInterval(() => {
+    st.ph = ph0 + (ac.currentTime - t0);
+    if (st.ph >= endT()) { stopPlay(); return; }
+    for (;;) { const bt = nextBeat * beatLen(); if (bt > st.ph + 0.12) break; if (st.metro && bt >= st.ph - 0.01) click(t0 + (bt - ph0), nextBeat % 4 === 0); nextBeat++; }
+    updateClock();
+  }, 25);
+}
+function stopPlay() { clearInterval(timer); st.playing = false; st.ph = from; transport(); wire(); updateClock(); }
+
+document.getElementById('import').onclick = () => { st.finding = true; render(); setTimeout(() => { st.finding = false; st.bpm = 120; render(); }, 1800); };
+document.getElementById('trim').onclick = () => { const a = st.pieces[0]; a.srcIn = SONG.trueOne; a.start100 = 0; render(); };
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.code === 'Space') { e.preventDefault(); st.playing ? stopPlay() : startPlay(); }
+});
+render();
+</script>
+</body>
+</html>

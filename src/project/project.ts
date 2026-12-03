@@ -7,8 +7,8 @@
 // Built for many songs from the start (docs/design/build-plan.md): step 1 of the build shows one
 // song, but the file already holds a list of songs and clips so step 2 adds to the screen only.
 //
-// Fields are added piece by piece while step 1 is built (fades, censored words, speed and volume;
-// BPM next). The format is fixed once projects are first saved to Drive (piece 5).
+// Fields are added piece by piece while step 1 is built (fades, censored words, speed and volume,
+// BPM). The format is fixed once projects are first saved to Drive (piece 5).
 //
 // Two kinds of seconds: song seconds (srcIn/srcOut, censors: where in the original file) and
 // timeline seconds (start, fades, the playhead: what's heard). They differ when a song's speed
@@ -39,6 +39,12 @@ export interface Song {
    * What's heard is volumeGain(volume), so the slider's middle sounds about half as loud.
    */
   volume: number;
+  /**
+   * The song's own BPM (piece 4, 2026-12-02): found by the app when the song was opened, or typed as
+   * a fix. Null while it's being found, or if it couldn't be. Kept per song so step 2 can decide what
+   * a second song at another BPM does.
+   */
+  bpm: number | null;
 }
 
 export interface Censor {
@@ -65,12 +71,17 @@ export interface Clip {
 
 export interface Project {
   title: string;
+  /**
+   * The project's BPM: its grid (measure 1 at 0:00, 4/4), see grid.ts. Set from the first song's
+   * BPM when it's found (piece 4, 2026-12-02). Null until then.
+   */
+  bpm: number | null;
   songs: Song[];
   clips: Clip[];
 }
 
 export function emptyProject(): Project {
-  return { title: 'Untitled mix', songs: [], clips: [] };
+  return { title: 'Untitled mix', bpm: null, songs: [], clips: [] };
 }
 
 let counter = 0;
@@ -96,12 +107,13 @@ export function songPath(index: number, name: string): string {
  */
 export function withOnlySong(project: Project, song: Pick<Song, 'name' | 'driveId' | 'duration'>): Project {
   const id = newId('s');
-  const placed: Song = { ...song, id, path: songPath(0, song.name), censors: [], speed: 1, volume: 1 };
+  const placed: Song = { ...song, id, path: songPath(0, song.name), censors: [], speed: 1, volume: 1, bpm: null };
   const clip: Clip = { id: newId('c'), songId: id, srcIn: 0, srcOut: song.duration, start: 0, fadeIn: 0, fadeOut: 0 };
   const untitled = project.songs.length === 0 || project.title === baseName(project.songs[0].name);
   return {
     ...project,
     title: untitled ? baseName(song.name) : project.title,
+    bpm: null, // found again for the new song
     songs: [placed],
     clips: [clip],
   };
@@ -306,6 +318,26 @@ export function typedSpeed(percent: number): number {
 export function setVolume(project: Project, songId: string, volume: number): Project {
   const next = clamp(Math.round(volume * 100) / 100, 0, 1);
   return replaceSong(project, songId, (s) => (s.volume === next ? s : { ...s, volume: next }));
+}
+
+// ---------- BPM and the grid (piece 4, decided 2026-12-02) ----------
+
+/**
+ * Sets a song's BPM (found by the app, or typed as a fix) and makes it the project's BPM too: in
+ * step 1 the one song is the project. What a second song at another BPM does is settled in step 2.
+ */
+export function setBpm(project: Project, songId: string, bpm: number): Project {
+  if (!project.songs.some((s) => s.id === songId)) return project;
+  return { ...replaceSong(project, songId, (s) => ({ ...s, bpm })), bpm };
+}
+
+/**
+ * The grid's BPM as heard: the project's BPM at the song's Speed (120 at 80% = 96), so the grid
+ * stays on the music. Null while there's no BPM. Step 1 has one song; step 2 settles more.
+ */
+export function heardBpm(project: Project): number | null {
+  if (project.bpm === null) return null;
+  return project.bpm * (project.songs[0]?.speed ?? 1);
 }
 
 // ---------- Censor (a stretch of the song played backward) ----------

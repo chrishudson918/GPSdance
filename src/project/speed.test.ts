@@ -4,7 +4,9 @@ import {
   clipsFrom,
   emptyProject,
   fadePoints,
+  heardBpm,
   mixLength,
+  setBpm,
   setFades,
   setSpeed,
   setVolume,
@@ -154,5 +156,33 @@ describe('setVolume', () => {
     expect(volumeGain(1)).toBe(1);
     expect(volumeGain(0.5)).toBe(0.25);
     expect(volumeGain(0)).toBe(0);
+  });
+});
+
+describe('BPM (piece 4)', () => {
+  it("starts with no BPM, then the found BPM becomes the song's and the project's", () => {
+    const p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
+    expect(p.bpm).toBeNull();
+    expect(p.songs[0].bpm).toBeNull();
+    expect(heardBpm(p)).toBeNull();
+    const found = setBpm(p, p.songs[0].id, 120);
+    expect(found.bpm).toBe(120);
+    expect(found.songs[0].bpm).toBe(120);
+  });
+
+  it('puts the grid at the BPM heard: 120 at 80% is 96', () => {
+    let p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
+    p = setBpm(p, p.songs[0].id, 120);
+    expect(heardBpm(p)).toBe(120);
+    p = setSpeed(p, p.songs[0].id, 0.8);
+    expect(heardBpm(p)).toBeCloseTo(96);
+    expect(p.songs[0].bpm).toBe(120); // the song's own BPM doesn't change with Speed
+  });
+
+  it('clears the BPM when a new song replaces the old one', () => {
+    let p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
+    p = setBpm(p, p.songs[0].id, 120);
+    p = withOnlySong(p, { name: 'B.mp3', driveId: 'e', duration: 90 });
+    expect(p.bpm).toBeNull();
   });
 });
