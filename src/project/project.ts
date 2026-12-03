@@ -7,8 +7,12 @@
 // Built for many songs from the start (docs/design/build-plan.md): step 1 of the build shows one
 // song, but the file already holds a list of songs and clips so step 2 adds to the screen only.
 //
-// Fields are added piece by piece while step 1 is built (fades, speed, volume, BPM, censored
-// words...). The format is fixed once projects are first saved to Drive (piece 5).
+// Fields are added piece by piece while step 1 is built (fades, censored words, speed and volume;
+// BPM next). The format is fixed once projects are first saved to Drive (piece 5).
+//
+// Two kinds of seconds: song seconds (srcIn/srcOut, censors: where in the original file) and
+// timeline seconds (start, fades, the playhead: what's heard). They differ when a song's speed
+// isn't 100%: a timeline second plays `speed` song seconds.
 
 export interface Song {
   id: string;
@@ -25,6 +29,16 @@ export interface Song {
    * so a censor stays on its word when a clip is moved, trimmed or split. Sorted, never overlapping.
    */
   censors: Censor[];
+  /**
+   * Speed, same pitch (piece 3, 2026-12-02): 1 = as the file is, 0.5 = half speed, 1.5 = 50% faster.
+   * Set in 1% steps, 50%-150%. For the whole song: every clip of it plays at this speed.
+   */
+  speed: number;
+  /**
+   * Volume as the slider shows it, 0..1 (1 = as the file is; the app never makes a song louder).
+   * What's heard is volumeGain(volume), so the slider's middle sounds about half as loud.
+   */
+  volume: number;
 }
 
 export interface Censor {
@@ -41,7 +55,10 @@ export interface Clip {
   srcOut: number;
   /** Where the clip starts on the mix's timeline, in seconds. */
   start: number;
-  /** Fade-in and fade-out lengths, in seconds (0 = none). Each is at most half the clip. */
+  /**
+   * Fade-in and fade-out lengths, in seconds as heard on the timeline (0 = none), so a song's speed
+   * doesn't change them (decided 2026-12-02). Each is at most half the clip.
+   */
   fadeIn: number;
   fadeOut: number;
 }
@@ -77,9 +94,9 @@ export function songPath(index: number, name: string): string {
  * Step 1 of the build is one song per project: the new song replaces any song already there.
  * The whole song goes on the timeline at 0:00 as one clip.
  */
-export function withOnlySong(project: Project, song: Omit<Song, 'id' | 'path' | 'censors'>): Project {
+export function withOnlySong(project: Project, song: Pick<Song, 'name' | 'driveId' | 'duration'>): Project {
   const id = newId('s');
-  const placed: Song = { ...song, id, path: songPath(0, song.name), censors: [] };
+  const placed: Song = { ...song, id, path: songPath(0, song.name), censors: [], speed: 1, volume: 1 };
   const clip: Clip = { id: newId('c'), songId: id, srcIn: 0, srcOut: song.duration, start: 0, fadeIn: 0, fadeOut: 0 };
   const untitled = project.songs.length === 0 || project.title === baseName(project.songs[0].name);
   return {
@@ -90,13 +107,32 @@ export function withOnlySong(project: Project, song: Omit<Song, 'id' | 'path' | 
   };
 }
 
-export const clipLength = (clip: Clip): number => clip.srcOut - clip.srcIn;
-export const clipEnd = (clip: Clip): number => clip.start + clipLength(clip);
+/** How much of the song a clip uses, in song seconds. */
+export const srcLength = (clip: Clip): number => clip.srcOut - clip.srcIn;
+/** How long a clip lasts on the timeline, in seconds: its part of the song played at `speed`. */
+export const clipLength = (clip: Clip, speed: number): number => srcLength(clip) / speed;
+export const clipEnd = (clip: Clip, speed: number): number => clip.start + clipLength(clip, speed);
+
+/** The speed of a clip's song (1 if the song isn't found). */
+export function speedOf(project: Project, songId: string): number {
+  return project.songs.find((s) => s.id === songId)?.speed ?? 1;
+}
+
+/** A clip's length and end on the timeline, with its song's speed looked up. */
+export const lengthIn = (project: Project, clip: Clip): number => clipLength(clip, speedOf(project, clip.songId));
+export const endIn = (project: Project, clip: Clip): number => clipEnd(clip, speedOf(project, clip.songId));
 
 /** Where the mix ends: the end of its last clip. */
 export function mixLength(project: Project): number {
-  return project.clips.reduce((end, clip) => Math.max(end, clipEnd(clip)), 0);
+  return project.clips.reduce((end, clip) => Math.max(end, endIn(project, clip)), 0);
 }
+
+/**
+ * What's heard for a volume slider position (0..1): the square, so equal slider steps sound like
+ * roughly equal changes in loudness (the middle of the slider is a quarter of the power, about
+ * half as loud). 1 = as the file is.
+ */
+export const volumeGain = (volume: number): number => volume * volume;
 
 /** One clip's playback from a given mix time: where in the song to start and for how long. */
 export interface ClipPlay {
@@ -105,18 +141,23 @@ export interface ClipPlay {
   delay: number;
   /** Where to start in the original song, in seconds. */
   offset: number;
-  /** How many seconds of the song to play. */
+  /** How far into the clip playback starts, in timeline seconds (for its fades). */
+  into: number;
+  /** How long it plays, in timeline seconds. */
   length: number;
+  /** The song's speed (1 = as the file is): `length` timeline seconds use length × speed song seconds. */
+  speed: number;
 }
 
 /** Which clips are heard when playing from `from` (a mix time), and how. Clips already over are left out. */
 export function clipsFrom(project: Project, from: number): ClipPlay[] {
   const plays: ClipPlay[] = [];
   for (const clip of project.clips) {
-    const end = clipEnd(clip);
+    const speed = speedOf(project, clip.songId);
+    const end = clipEnd(clip, speed);
     if (end <= from) continue;
     const into = Math.max(0, from - clip.start);
-    plays.push({ clip, delay: Math.max(0, clip.start - from), offset: clip.srcIn + into, length: end - clip.start - into });
+    plays.push({ clip, delay: Math.max(0, clip.start - from), offset: clip.srcIn + into * speed, into, length: end - clip.start - into, speed });
   }
   return plays.sort((a, b) => a.delay - b.delay);
 }
@@ -137,29 +178,40 @@ export function findClip(project: Project, clipId: string): Clip | undefined {
   return project.clips.find((c) => c.id === clipId);
 }
 
-/** Keeps each fade within half the clip (after a trim or split made the clip shorter). */
-function fitFades(clip: Clip): Clip {
-  const half = clipLength(clip) / 2;
+/** Keeps each fade within half the clip (after a trim, split or speed-up made the clip shorter). */
+function fitFades(clip: Clip, speed: number): Clip {
+  const half = clipLength(clip, speed) / 2;
   return { ...clip, fadeIn: Math.min(clip.fadeIn, half), fadeOut: Math.min(clip.fadeOut, half) };
 }
 
-function replaceClip(project: Project, clipId: string, change: (clip: Clip) => Clip): Project {
-  return { ...project, clips: project.clips.map((c) => (c.id === clipId ? fitFades(change(c)) : c)) };
+/** Changes one clip; `change` gets the clip and its song's speed. */
+function replaceClip(project: Project, clipId: string, change: (clip: Clip, speed: number) => Clip): Project {
+  return {
+    ...project,
+    clips: project.clips.map((c) => {
+      if (c.id !== clipId) return c;
+      const speed = speedOf(project, c.songId);
+      return fitFades(change(c, speed), speed);
+    }),
+  };
 }
 
-/** Drag the clip's left edge by `by` seconds: the start of the song part moves, its end stays put. */
+/**
+ * Drag the clip's left edge by `by` timeline seconds: the start of the song part moves, its end
+ * stays put. (At a speed other than 100%, a timeline second is `speed` song seconds.)
+ */
 export function trimStart(project: Project, clipId: string, by: number): Project {
-  return replaceClip(project, clipId, (c) => {
-    const d = clamp(by, Math.max(-c.srcIn, -c.start), clipLength(c) - MIN_CLIP);
-    return { ...c, srcIn: c.srcIn + d, start: c.start + d };
+  return replaceClip(project, clipId, (c, speed) => {
+    const d = clamp(by, Math.max(-c.srcIn / speed, -c.start), clipLength(c, speed) - MIN_CLIP);
+    return { ...c, srcIn: c.srcIn + d * speed, start: c.start + d };
   });
 }
 
-/** Drag the clip's right edge by `by` seconds (not past the end of the song). */
+/** Drag the clip's right edge by `by` timeline seconds (not past the end of the song). */
 export function trimEnd(project: Project, clipId: string, by: number): Project {
-  return replaceClip(project, clipId, (c) => {
+  return replaceClip(project, clipId, (c, speed) => {
     const duration = project.songs.find((s) => s.id === c.songId)?.duration ?? c.srcOut;
-    return { ...c, srcOut: clamp(c.srcOut + by, c.srcIn + MIN_CLIP, duration) };
+    return { ...c, srcOut: clamp(c.srcOut + by * speed, c.srcIn + MIN_CLIP * speed, duration) };
   });
 }
 
@@ -170,8 +222,8 @@ export function moveClip(project: Project, clipId: string, by: number): Project 
 
 /** Sets the fade lengths, rounded to tenths of a second and kept within half the clip each. */
 export function setFades(project: Project, clipId: string, fadeIn: number, fadeOut: number): Project {
-  return replaceClip(project, clipId, (c) => {
-    const half = Math.floor((clipLength(c) / 2) * 10) / 10; // in tenths too, rounded down to stay within half
+  return replaceClip(project, clipId, (c, speed) => {
+    const half = Math.floor((clipLength(c, speed) / 2) * 10) / 10; // in tenths too, rounded down to stay within half
     return { ...c, fadeIn: clamp(tenths(fadeIn), 0, half), fadeOut: clamp(tenths(fadeOut), 0, half) };
   });
 }
@@ -182,10 +234,12 @@ export function setFades(project: Project, clipId: string, fadeIn: number, fadeO
  */
 export function splitClip(project: Project, clipId: string, at: number): { project: Project; secondId: string } | null {
   const c = findClip(project, clipId);
-  if (!c || at < c.start + MIN_CLIP || at > clipEnd(c) - MIN_CLIP) return null;
-  const cut = c.srcIn + (at - c.start);
-  const first = fitFades({ ...c, srcOut: cut, fadeOut: 0 });
-  const second = fitFades({ ...c, id: newId('c'), srcIn: cut, start: at, fadeIn: 0 });
+  if (!c) return null;
+  const speed = speedOf(project, c.songId);
+  if (at < c.start + MIN_CLIP || at > clipEnd(c, speed) - MIN_CLIP) return null;
+  const cut = c.srcIn + (at - c.start) * speed;
+  const first = fitFades({ ...c, srcOut: cut, fadeOut: 0 }, speed);
+  const second = fitFades({ ...c, id: newId('c'), srcIn: cut, start: at, fadeIn: 0 }, speed);
   const clips = project.clips.flatMap((x) => (x.id === clipId ? [first, second] : [x]));
   return { project: { ...project, clips }, secondId: second.id };
 }
@@ -196,21 +250,52 @@ export function deleteClip(project: Project, clipId: string): Project {
 
 /** The clip under the playhead, if exactly one is (so Split knows what to cut with nothing picked). */
 export function clipAt(project: Project, at: number): Clip | undefined {
-  const under = project.clips.filter((c) => at > c.start && at < clipEnd(c));
+  const under = project.clips.filter((c) => at > c.start && at < endIn(project, c));
   return under.length === 1 ? under[0] : undefined;
 }
 
 /**
  * How loud a clip plays over time, for its fades: points (seconds from where playback starts in the
- * clip, gain 0..1) joined by straight lines. `into` = how far into the clip playback starts.
+ * clip, gain 0..1) joined by straight lines. `into` = how far into the clip playback starts. All in
+ * timeline seconds (fades keep their length as heard at any speed).
  * Straight-line fades for now; the shape is judged by ear later (docs/LESSONS.md: Claude can't hear).
  */
-export function fadePoints(clip: Clip, into: number): [number, number][] {
-  const length = clipLength(clip);
+export function fadePoints(clip: Clip, into: number, speed: number): [number, number][] {
+  const length = clipLength(clip, speed);
   const gain = (x: number) =>
     Math.min(1, clip.fadeIn > 0 ? x / clip.fadeIn : 1, clip.fadeOut > 0 ? (length - x) / clip.fadeOut : 1);
   const xs = [into, clip.fadeIn, length - clip.fadeOut, length].filter((x) => x >= into && x <= length);
   return [...new Set(xs)].sort((a, b) => a - b).map((x) => [x - into, Math.max(0, gain(x))]);
+}
+
+// ---------- Speed and volume (piece 3, decided 2026-12-02) ----------
+
+export const MIN_SPEED = 0.5;
+export const MAX_SPEED = 1.5;
+
+/**
+ * Sets a song's speed (rounded to 1%, kept within 50%-150%). Its clips get longer or shorter, and
+ * each clip after the song's first one slides so it starts where it would at the new speed: pieces
+ * that touched still touch, and the gaps between them stretch with the speed. Fades keep their
+ * length in seconds (capped at half the clip).
+ */
+export function setSpeed(project: Project, songId: string, speed: number): Project {
+  const next = clamp(Math.round(speed * 100) / 100, MIN_SPEED, MAX_SPEED);
+  const old = speedOf(project, songId);
+  const own = project.clips.filter((c) => c.songId === songId);
+  if (next === old || own.length === 0) return replaceSong(project, songId, (s) => ({ ...s, speed: next }));
+  const anchor = Math.min(...own.map((c) => c.start));
+  const songs = project.songs.map((s) => (s.id === songId ? { ...s, speed: next } : s));
+  const clips = project.clips.map((c) =>
+    c.songId === songId ? fitFades({ ...c, start: anchor + ((c.start - anchor) * old) / next }, next) : c,
+  );
+  return { ...project, songs, clips };
+}
+
+/** Sets a song's volume slider position (0..1, rounded to 1%). */
+export function setVolume(project: Project, songId: string, volume: number): Project {
+  const next = clamp(Math.round(volume * 100) / 100, 0, 1);
+  return replaceSong(project, songId, (s) => (s.volume === next ? s : { ...s, volume: next }));
 }
 
 // ---------- Censor (a stretch of the song played backward) ----------
@@ -245,12 +330,14 @@ export function addCensor(project: Project, songId: string, start: number, end: 
  */
 export function censorSelection(project: Project, from: number, to: number, clipId: string | null): Project | null {
   const under = project.clips.filter(
-    (c) => (clipId === null || c.id === clipId) && Math.min(to, clipEnd(c)) - Math.max(from, c.start) >= MIN_CENSOR,
+    (c) => (clipId === null || c.id === clipId) && Math.min(to, endIn(project, c)) - Math.max(from, c.start) >= MIN_CENSOR,
   );
   if (under.length === 0) return null;
   return under.reduce((p, c) => {
-    const a = Math.max(from, c.start) - c.start + c.srcIn;
-    const b = Math.min(to, clipEnd(c)) - c.start + c.srcIn;
+    // Mix seconds → song seconds (a censor is stored in the song's own seconds).
+    const speed = speedOf(project, c.songId);
+    const a = (Math.max(from, c.start) - c.start) * speed + c.srcIn;
+    const b = (Math.min(to, endIn(project, c)) - c.start) * speed + c.srcIn;
     return addCensor(p, c.songId, a, b);
   }, project);
 }

@@ -4,12 +4,18 @@
 // Looping (src/audio/loop.ts): the mix is played in stretches ("segments"). Each pass of the loop
 // is scheduled on the audio clock about a second before it's due, so there's no gap at the seam.
 //
+// Speed (piece 3): a song at 100% plays straight from its decoded audio. At any other speed each
+// clip plays through a live speed tool (stretchVoice.ts), fed a piece at a time. Volume is a gain
+// per clip that follows the song's slider, and changes while playing without a restart (setVolumes).
+//
 // Memory (docs/LESSONS.md, "Audio"): about 23 MB per decoded stereo minute. Step 1 holds one whole
 // song (a 4-minute song is about 85 MB at 44.1 kHz); with many songs (step 2) only the parts in use
 // may be kept.
 
-import { censorPieces, clipsFrom, fadePoints, mixLength, type Censor, type Project } from '../project/project';
+import { censorPieces, clipsFrom, fadePoints, mixLength, volumeGain, type Censor, type Project } from '../project/project';
 import { loopPlan, mixTimeAt, type Segment, type TimeRange } from './loop';
+import { SEAM } from './material';
+import { STRETCH_LEAD, StretchVoice } from './stretchVoice';
 
 let sharedContext: AudioContext | undefined;
 
@@ -52,15 +58,25 @@ function reversed(song: AudioBuffer, censor: Censor): AudioBuffer {
   return copy;
 }
 
-/** A very short dip at a loop's seam, so the jump back doesn't click (4 ms each side). */
-const SEAM = 0.004;
+// SEAM (from material.ts): a very short dip at a loop's seam or a censor's edge, so it doesn't click.
 /** How far ahead of time the next pass of a loop is scheduled. */
 const LOOK_AHEAD = 1;
 
+/** What one scheduled stretch of the mix holds: its loop-seam node and each clip's volume node. */
+interface Scheduled {
+  seam: AudioNode;
+  volumes: { songId: string; node: GainNode }[];
+}
+
 export class Playback {
-  /** One loop-seam node per scheduled stretch, in the same order as `segments`. */
-  private seams: AudioNode[] = [];
+  /** One per scheduled stretch, in the same order as `segments`. */
+  private scheduled: Scheduled[] = [];
   private sources = new Set<AudioBufferSourceNode>();
+  /** Clips playing through the speed tool (songs not at 100%). */
+  private voices = new Set<StretchVoice>();
+  /** Goes up at every stop, so a speed tool that's ready after a stop is let go at once. */
+  private generation = 0;
+  private feedTimer: number | undefined;
   private segments: Segment[] = [];
   private pausedAt = 0;
   private playing = false;
@@ -90,8 +106,11 @@ export class Playback {
     const end = mixLength(project);
     if (from >= end) from = 0;
     const plan = loopPlan(from, end, loop);
-    // A short lead so every clip is scheduled before its first sample is due.
-    const startAt = ctx.currentTime + 0.05;
+    // A short lead so every clip is scheduled before its first sample is due; longer when a song
+    // plays through the speed tool, which needs a head start.
+    const stretched = project.songs.some((s) => s.speed !== 1);
+    const startAt = ctx.currentTime + (stretched ? STRETCH_LEAD : 0.05);
+    if (stretched) this.feedTimer = window.setInterval(() => this.feedVoices(), 250);
     this.schedule(project, songs, { at: startAt, from, to: plan.firstTo }, false, !!plan.loop);
     this.playing = true;
 
@@ -106,12 +125,12 @@ export class Playback {
         this.schedule(project, songs, { at: next, from: repeat.start, to: repeat.end }, true, true);
         next += repeat.end - repeat.start;
       }
-      // Stretches that are over aren't needed to find the playhead, and their seam nodes can go
-      // (one seam node per stretch, in the same order).
+      // Stretches that are over aren't needed to find the playhead, and their nodes can go
+      // (one entry per stretch, in the same order).
       const now = ctx.currentTime;
       while (this.segments.length > 2 && this.segments[1].at <= now) {
         this.segments.shift();
-        this.seams.shift()?.disconnect();
+        this.scheduled.shift()?.seam.disconnect();
       }
     };
     scheduleAhead();
@@ -124,7 +143,9 @@ export class Playback {
     const duration = seg.to - seg.from;
     const seam = ctx.createGain();
     seam.connect(ctx.destination);
-    this.seams.push(seam);
+    const entry: Scheduled = { seam, volumes: [] };
+    this.scheduled.push(entry);
+    const generation = this.generation;
     if (duration > 4 * SEAM) {
       if (seamIn) {
         seam.gain.setValueAtTime(0, seg.at);
@@ -139,19 +160,32 @@ export class Playback {
       if (play.delay >= duration) continue;
       const buffer = songs.get(play.clip.songId);
       if (!buffer) continue;
-      // Fades: the clip's loudness over time, as straight lines between points.
+      const song = project.songs.find((s) => s.id === play.clip.songId);
+      // Volume: the song's slider, changed live by setVolumes.
+      const volume = ctx.createGain();
+      volume.gain.value = volumeGain(song?.volume ?? 1);
+      volume.connect(seam);
+      entry.volumes.push({ songId: play.clip.songId, node: volume });
+      // Fades: the clip's loudness over time, as straight lines between points (timeline seconds).
       const gain = ctx.createGain();
       const begin = seg.at + play.delay;
-      const into = play.offset - play.clip.srcIn;
-      fadePoints(play.clip, into).forEach(([t, value], i) => {
+      fadePoints(play.clip, play.into, play.speed).forEach(([t, value], i) => {
         if (i === 0) gain.gain.setValueAtTime(value, begin);
         else gain.gain.linearRampToValueAtTime(value, begin + t);
       });
-      gain.connect(seam);
+      gain.connect(volume);
+      const length = Math.min(play.length, duration - play.delay);
+      const censors = song?.censors ?? [];
+      if (play.speed !== 1) {
+        // Through the speed tool, fed the song as heard (censored stretches already backward).
+        void StretchVoice.create(ctx, buffer, censors, play.offset, length * play.speed, begin, play.speed, gain).then(
+          (voice) => (generation === this.generation ? this.voices.add(voice) : voice.stop()),
+          (err: unknown) => console.error('Speed tool failed to start', err),
+        );
+        continue;
+      }
       // Censored stretches play backward: the clip is played in forward and backward pieces, with
       // a 4 ms dip where they meet so the switch doesn't click.
-      const length = Math.min(play.length, duration - play.delay);
-      const censors = project.songs.find((s) => s.id === play.clip.songId)?.censors ?? [];
       const pieces = censorPieces(play.offset, play.offset + length, censors);
       pieces.forEach((piece, i) => {
         const source = ctx.createBufferSource();
@@ -185,6 +219,28 @@ export class Playback {
     this.segments.push(seg);
   }
 
+  /** Keeps the speed tools fed ahead of what they're playing, and lets go of finished ones. */
+  private feedVoices(): void {
+    const now = audioContext().currentTime;
+    for (const voice of this.voices) {
+      if (voice.doneAt(now)) {
+        voice.stop();
+        this.voices.delete(voice);
+      } else void voice.feed(voice.playedAt(now));
+    }
+  }
+
+  /** Follows each song's Volume slider while playing (a quick glide, so a drag doesn't crackle). */
+  setVolumes(project: Project): void {
+    const now = audioContext().currentTime;
+    for (const { volumes } of this.scheduled) {
+      for (const { songId, node } of volumes) {
+        const song = project.songs.find((s) => s.id === songId);
+        if (song) node.gain.setTargetAtTime(volumeGain(song.volume), now, 0.02);
+      }
+    }
+  }
+
   /** Stops and keeps the playhead where it is. */
   pause(): void {
     if (!this.playing) return;
@@ -206,6 +262,10 @@ export class Playback {
   private stopSources(): void {
     window.clearTimeout(this.endTimer);
     window.clearInterval(this.loopTimer);
+    window.clearInterval(this.feedTimer);
+    this.generation++;
+    for (const voice of this.voices) voice.stop();
+    this.voices.clear();
     for (const source of this.sources) {
       source.onended = null;
       try {
@@ -215,9 +275,9 @@ export class Playback {
       }
       source.disconnect();
     }
-    for (const node of this.seams) node.disconnect();
+    for (const { seam } of this.scheduled) seam.disconnect();
     this.sources.clear();
-    this.seams = [];
+    this.scheduled = [];
     this.segments = [];
     this.playing = false;
   }

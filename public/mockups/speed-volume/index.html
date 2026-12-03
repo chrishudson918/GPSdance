@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speed and Volume mockup · GPSdance</title>
+<!-- Mockup (2026-12-02), piece 3: Speed and Volume in a song row's left header, stacked under the
+     name (the user's layout). Volume = a slider, 0-100%. Speed = - / + by 1%, 50-150%, click the
+     number to type it. Slowing a song slides its later pieces along. Three looks; the user picked look 3 with the speed icon (shown as "Picked", 2026-12-02).
+     No real audio. Nothing loads from outside. -->
+<style>
+  :root { --bg:#17181c; --panel:#23252b; --panel2:#2c2f36; --line:#3a3d46; --text:#eceef2; --muted:#9aa0ab; --accent:#4f8cff; --lane2:#202227; --c:#4f8cff; --sel:#ffd166;
+    font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; }
+  * { box-sizing:border-box; } html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font-size:14px; }
+  button, input { font:inherit; color:inherit; }
+  .pick { display:flex; gap:8px; align-items:center; padding:8px 12px; background:#000; border-bottom:1px solid var(--line); font-size:13px; }
+  .pick button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:5px 12px; cursor:pointer; }
+  .pick button.on { background:var(--accent); color:#0b0c0f; font-weight:600; border-color:transparent; }
+  .ruler-row { display:flex; height:30px; }
+  .corner { width:220px; flex:none; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .ruler { position:relative; flex:1; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tick { position:absolute; top:0; height:14px; border-left:1px solid var(--line); font-size:10px; color:var(--muted); padding-left:3px; }
+  .row { display:flex; border-bottom:1px solid var(--line); }
+  .rowhead { width:220px; flex:none; background:var(--panel); border-right:1px solid var(--line); padding:7px 10px; display:flex; flex-direction:column; gap:5px; }
+  .name { display:flex; align-items:center; gap:7px; font-weight:600; white-space:nowrap; overflow:hidden; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--c); flex:none; }
+  .lane { position:relative; flex:1; background:var(--lane2); overflow:hidden; }
+  .clip { position:absolute; top:4px; bottom:4px; border-radius:6px; background:color-mix(in srgb, var(--c) 26%, #1c1e23); border:1px solid color-mix(in srgb, var(--c) 70%, #000); overflow:hidden; transition:left .12s, width .12s; }
+  .clip-top { height:18px; background:var(--c); color:#111; font-size:12px; font-weight:600; padding:0 6px; white-space:nowrap; }
+  .clip svg { position:absolute; left:0; top:18px; width:100%; height:calc(100% - 18px); }
+
+  /* Shared controls */
+  .line { display:flex; align-items:center; gap:6px; height:20px; font-size:12px; }
+  input[type=range] { flex:1; min-width:0; height:20px; margin:0; accent-color:var(--c); cursor:pointer; }
+  .num { min-width:42px; text-align:right; font-variant-numeric:tabular-nums; cursor:text; border-radius:4px; padding:0 3px; }
+  .num:hover { background:var(--panel2); }
+  .num input { width:40px; background:#111; border:1px solid var(--accent); border-radius:4px; text-align:right; padding:0 2px; font-size:12px; }
+  .pm { width:22px; height:20px; border-radius:5px; background:var(--panel2); border:1px solid var(--line); cursor:pointer; line-height:1; padding:0; font-weight:700; }
+  .pm:hover { border-color:var(--accent); }
+  .lbl { color:var(--muted); width:46px; flex:none; }
+  .changed { color:var(--sel); }
+
+  /* Look 2: icons in place of words */
+  .ico { width:18px; height:18px; flex:none; color:var(--muted); }
+  /* Look 3: compact, speed as a pill on the right of the volume line's row below */
+  .pill { display:flex; align-items:center; border:1px solid var(--line); border-radius:999px; overflow:hidden; }
+  .pill .pm { border:0; border-radius:0; background:transparent; width:24px; }
+  .pill .pm:hover { background:var(--panel2); }
+  .pill .num { min-width:40px; text-align:center; }
+
+  .legend { margin:16px; max-width:760px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 16px; font-size:13px; line-height:1.6; }
+  .legend b { color:var(--sel); }
+  .wrap { margin:16px; border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="pick">
+  <span>Look:</span>
+  <button data-look="1">1 · Words</button>
+  <button data-look="2">2 · Icons</button>
+  <button data-look="3">3 · Compact</button>
+  <button data-look="4" class="on">Picked: 3 + speed icon</button>
+  <span style="color:var(--muted); margin-left:12px">Speed − / + (hold to repeat), click the number to type it · drag Volume · double-click either to reset</span>
+</div>
+
+<div class="wrap">
+  <div class="ruler-row"><div class="corner"></div><div class="ruler" id="ruler"></div></div>
+  <div class="row" id="row" style="height:84px">
+    <div class="rowhead" id="head"></div>
+    <div class="lane" id="lane"></div>
+  </div>
+</div>
+
+<div class="legend">
+  <div><b>Try it:</b> press Speed − a few times and watch the three pieces get longer and slide along (they still touch). Drag Volume and the waveforms shrink.</div>
+  <div>The row is <b>84 px tall</b> here (today 72 px) so three lines fit. The song's length moves into the name's tooltip.</div>
+  <div>A value that isn't the default (Speed ≠ 100%, Volume ≠ 100%) shows in <span class="changed">yellow</span>, so a changed song stands out.</div>
+  <div>Every change is one undo step (a whole slider drag = one step) and is heard right away while playing.</div>
+</div>
+
+<script>
+  const PPS = 7;                        // pixels per second at 100%
+  const pieces = [[0, 40], [40, 70], [70, 112]];   // song seconds of three back-to-back pieces
+  let speed = 100, volume = 100, look = '4';
+
+  const icons = {
+    vol: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+    spd: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>',
+  };
+
+  function head() {
+    const v = `<input type="range" min="0" max="100" step="1" value="${volume}" id="vol">`;
+    const vn = `<span class="num ${volume !== 100 ? 'changed' : ''}" id="voln">${volume}%</span>`;
+    const sn = `<span class="num ${speed !== 100 ? 'changed' : ''}" id="spdn" title="Click to type">${speed}%</span>`;
+    const name = `<div class="name" title="Warm Up Song.mp3 · 1:52 long"><span class="dot"></span>Warm Up Song</div>`;
+    if (look === '1') return name +
+      `<div class="line"><span class="lbl">Volume</span>${v}${vn}</div>` +
+      `<div class="line"><span class="lbl">Speed</span><button class="pm" data-d="-1">−</button>${sn}<button class="pm" data-d="1">+</button></div>`;
+    if (look === '2') return name +
+      `<div class="line" title="Volume">${icons.vol}${v}${vn}</div>` +
+      `<div class="line" title="Speed">${icons.spd}<button class="pm" data-d="-1">−</button>${sn}<button class="pm" data-d="1">+</button></div>`;
+    if (look === '4') return name +
+      `<div class="line" title="Volume">${icons.vol}${v}${vn}</div>` +
+      `<div class="line" title="Speed">${icons.spd}<span class="pill"><button class="pm" data-d="-1">−</button>${sn}<button class="pm" data-d="1">+</button></span></div>`;
+    return name +
+      `<div class="line" title="Volume">${icons.vol}${v}${vn}</div>` +
+      `<div class="line" title="Speed"><span class="lbl">Speed</span><span class="pill"><button class="pm" data-d="-1">−</button>${sn}<button class="pm" data-d="1">+</button></span></div>`;
+  }
+
+  function wave(seed) {
+    let d = '', r = seed;
+    for (let x = 0; x <= 100; x += 1) { r = (r * 9301 + 49297) % 233280; const a = (0.25 + 0.75 * r / 233280) * 45 * volume / 100; d += `M${x} ${50 - a}V${50 + a}`; }
+    return `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${d}" stroke="var(--c)" stroke-width=".6" opacity=".9"/></svg>`;
+  }
+
+  function lane() {
+    const k = 100 / speed;   // timeline seconds per song second
+    document.getElementById('lane').innerHTML = pieces.map(([a, b], i) =>
+      `<div class="clip" style="left:${8 + a * k * PPS}px; width:${(b - a) * k * PPS}px"><div class="clip-top">Warm Up Song · piece ${i + 1}</div>${wave(i * 7 + 3)}</div>`).join('');
+    let t = '';
+    for (let s = 0; s <= 240; s += 10) t += `<div class="tick" style="left:${8 + s * PPS}px">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</div>`;
+    document.getElementById('ruler').innerHTML = t;
+  }
+
+  function render() { document.getElementById('head').innerHTML = head(); wire(); lane(); }
+
+  function setSpeed(v) { speed = Math.max(50, Math.min(150, Math.round(v))); render(); }
+
+  function wire() {
+    const vol = document.getElementById('vol');
+    vol.oninput = () => { volume = +vol.value; document.getElementById('voln').textContent = volume + '%'; document.getElementById('voln').classList.toggle('changed', volume !== 100); lane(); };
+    vol.ondblclick = () => { volume = 100; render(); };
+    document.getElementById('voln').ondblclick = () => { volume = 100; render(); };
+    document.querySelectorAll('.pm').forEach((b) => {
+      let timer;
+      const step = () => setSpeed(speed + +b.dataset.d);
+      b.onpointerdown = () => { step(); timer = setTimeout(function rep() { setSpeed(speed + +b.dataset.d); timer = setTimeout(rep, 80); }, 400); };
+      const stop = () => clearTimeout(timer);
+      b.onpointerup = stop; b.onpointerleave = stop;
+    });
+    const sn = document.getElementById('spdn');
+    sn.ondblclick = (e) => { e.stopPropagation(); setSpeed(100); };
+    sn.onclick = () => {
+      sn.innerHTML = `<input value="${speed}">`;
+      const inp = sn.querySelector('input'); inp.focus(); inp.select();
+      inp.onkeydown = (e) => { if (e.key === 'Enter') setSpeed(+inp.value || speed); if (e.key === 'Escape') render(); };
+      inp.onblur = () => setSpeed(+inp.value || speed);
+    };
+  }
+
+  document.querySelectorAll('.pick button').forEach((b) => b.onclick = () => {
+    look = b.dataset.look;
+    document.querySelectorAll('.pick button').forEach((x) => x.classList.toggle('on', x === b));
+    render();
+  });
+  render();
+</script>
+</body>
+</html>

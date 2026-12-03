@@ -71,7 +71,7 @@ describe('edits', () => {
   const clip: Clip = { id: 'c', songId: 's', srcIn: 20, srcOut: 60, start: 5, fadeIn: 4, fadeOut: 6 };
   const p: Project = {
     title: 't',
-    songs: [{ id: 's', name: 'S', driveId: 'd', path: 'x', duration: 100, censors: [] }],
+    songs: [{ id: 's', name: 'S', driveId: 'd', path: 'x', duration: 100, censors: [], speed: 1, volume: 1 }],
     clips: [clip],
   };
   const only = (x: Project) => x.clips[0];
@@ -130,7 +130,7 @@ describe('fadePoints', () => {
   const clip: Clip = { id: 'c', songId: 's', srcIn: 0, srcOut: 40, start: 0, fadeIn: 4, fadeOut: 10 };
 
   it('rises over the fade-in and falls over the fade-out', () => {
-    expect(fadePoints(clip, 0)).toEqual([
+    expect(fadePoints(clip, 0, 1)).toEqual([
       [0, 0],
       [4, 1],
       [30, 1],
@@ -139,20 +139,20 @@ describe('fadePoints', () => {
   });
 
   it('starts partway through a fade when playback starts inside it', () => {
-    expect(fadePoints(clip, 2)).toEqual([
+    expect(fadePoints(clip, 2, 1)).toEqual([
       [0, 0.5],
       [2, 1],
       [28, 1],
       [38, 0],
     ]);
-    expect(fadePoints(clip, 35)).toEqual([
+    expect(fadePoints(clip, 35, 1)).toEqual([
       [0, 0.5],
       [5, 0],
     ]);
   });
 
   it('is a flat line with no fades', () => {
-    expect(fadePoints({ ...clip, fadeIn: 0, fadeOut: 0 }, 0)).toEqual([
+    expect(fadePoints({ ...clip, fadeIn: 0, fadeOut: 0 }, 0, 1)).toEqual([
       [0, 1],
       [40, 1],
     ]);

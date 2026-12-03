@@ -3,6 +3,7 @@
 // Piece 2: pick a clip; trim, move, split, delete; fades; unlimited undo/redo.
 // After piece 2 (2026-12-02): the transport bar, time selection + loop, REAPER-style fade handles.
 // Censor (2026-12-02): select time, click Censor (C) and that stretch plays backward.
+// Piece 3 (2026-12-02): Volume (slider) and Speed (− / +, same pitch) in each song's row header.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { glideSpeed, type TimeRange } from '../audio/loop';
@@ -20,6 +21,9 @@ import {
   removeCensor,
   resizeCensor,
   setFades,
+  setSpeed,
+  setVolume,
+  speedOf,
   splitClip,
   trimEnd,
   trimStart,
@@ -30,6 +34,7 @@ import {
 import FadeDialog from './FadeDialog';
 import { finishDrag, preview, record, redo, startHistory, undo, type History } from './history';
 import { Icon } from './icons';
+import type { SongEdits } from './SongHead';
 import Timeline, { HEAD_WIDTH, type DragKind } from './Timeline';
 import Transport from './Transport';
 
@@ -170,11 +175,16 @@ export default function EditorApp() {
     if (!selecting.current) replayIfPlaying(projectRef.current);
   }, [loopRange, replayIfPlaying]);
 
-  // Clip edits (not drags in progress, not the name) are heard right away.
+  // Clip edits (not drags in progress, not the name) are heard right away. A speed change moves
+  // the clips too, so it's heard this way as well.
   const clips = project.clips;
   useEffect(() => {
     if (!dragBefore.current) replayIfPlaying(projectRef.current);
   }, [clips, replayIfPlaying]);
+
+  // Volume changes are heard right away without a restart, while dragging too.
+  const songList = project.songs;
+  useEffect(() => playback.current.setVolumes(projectRef.current), [songList]);
 
   /** One edit that can be undone. */
   const edit = useCallback((change: (p: Project) => Project) => setHistory((h) => record(h, change(h.present))), []);
@@ -384,6 +394,25 @@ export default function EditorApp() {
 
   const hasSong = project.songs.length > 0;
 
+  // ---------- Volume and Speed (the song row headers) ----------
+  // A whole slider drag or a whole hold of − / + is one undo step, like a drag on the timeline;
+  // speed is heard once it's let go (replaying at every 1% step would stutter).
+  const songEdits: SongEdits = {
+    onBegin: () => {
+      dragBefore.current ??= projectRef.current;
+    },
+    onVolume: (songId, volume) => setHistory((h) => preview(h, setVolume(h.present, songId, volume))),
+    onSpeed: (songId, speed) =>
+      setHistory((h) => preview(h, setSpeed(h.present, songId, speed(speedOf(h.present, songId))))),
+    onEnd: () => {
+      const before = dragBefore.current;
+      dragBefore.current = null;
+      if (!before) return;
+      setHistory((h) => finishDrag(h, before));
+      if (projectRef.current.clips !== before.clips) replayIfPlaying(projectRef.current);
+    },
+  };
+
   const undoEdit = useCallback(() => setHistory((h) => keepTitle(undo(h), h)), []);
   const redoEdit = useCallback(() => setHistory((h) => keepTitle(redo(h), h)), []);
 
@@ -447,7 +476,7 @@ export default function EditorApp() {
   return (
     // Toolbar and transport buttons never keep keyboard focus, so Space always means Play / Stop
     // (a focused button would answer Space with its own click).
-    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk') && e.preventDefault()}>
+    <div className="editor" onMouseDown={(e) => (e.target as Element).closest('.tb, .tk, .nofocus') && e.preventDefault()}>
       <header className="header">
         <span className="logo">GPSdance</span>
         <input
@@ -558,6 +587,7 @@ export default function EditorApp() {
               const before = dragBefore.current;
               if (before) setHistory((h) => preview(h, applyDrag(before, kind, clipId, by, dragCensorId)));
             }}
+            songEdits={songEdits}
             onDragEnd={() => {
               const before = dragBefore.current;
               dragBefore.current = null;
@@ -623,6 +653,7 @@ export default function EditorApp() {
       {fading && (
         <FadeDialog
           clip={fading}
+          speed={speedOf(project, fading.songId)}
           songName={songName(fading)}
           onCancel={() => setFading(null)}
           onApply={(fadeIn, fadeOut) => {

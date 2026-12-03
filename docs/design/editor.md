@@ -9,7 +9,7 @@ Clickable mockups: https://chrishudson918.github.io/GPSdance/mockups/editor/ (so
 - Dark look, bright song colors.
 - **One row per song**, staggered left to right.
 - **Fixed toolbar across the top** (icon + label buttons).
-- Song settings beside each row: Speed −/+, BPM (click to fix), Volume −/+.
+- Song settings in each row's header: Volume and Speed stacked under the name (changed 2026-12-02, see "Speed and volume"); BPM comes in piece 4.
 - Trim by dragging a song's edges; Split at the playhead; drag to move.
 - Fades: REAPER-style handles (changed 2026-12-02, see "Editing rules as built"), or the Fade button.
 - **Overlap = crossfade.** Dragging a song so it overlaps the one before makes a crossfade; the Transition button changes it to beat-matched or a sound-effect bridge.
@@ -60,6 +60,22 @@ What the project file needs for this: per song a time signature and the "1" posi
 - **Click a censored stretch to pick it:** white outline; drag its white edges to adjust (never past a neighbor or the song's ends); Delete, C or the "Remove censor" button removes it. Undoable.
 - **Stored per song, in the song's own seconds** (`Song.censors` in the project file), so a censor stays on its word when a piece is moved, trimmed or split, and applies wherever that song is used.
 - Playback: each censored stretch plays from a small reversed copy of just that stretch, with a 4 ms dip at each edge. Heard right by the user on the desktop (2026-12-02).
+
+### Speed and volume (piece 3, built 2026-12-02)
+
+Interviewed and picked 2026-12-02. Mockup: `/mockups/speed-volume/` (the user picked look 3 with the speed icon, shown there as "Picked").
+
+- **For the whole song:** one Speed and one Volume per song; every piece of it follows.
+- **In the song row's left header, stacked** (the user's layout): the name; **Volume**, a speaker icon and a slider; **Speed**, a dial icon and a − 100% + pill. The song's length moved into the name's tooltip. Rows are 84 px tall (were 72) so the three lines fit.
+- **Volume: 0%–100%**, never louder than the file (the user's pick). What's heard is the slider squared, so equal slider steps sound like roughly equal changes (Claude's choice, easy to change: `volumeGain` in [project.ts](../../src/project/project.ts)). The waveform shrinks with it. Heard live while dragging, without a restart.
+- **Speed: 1% a click, 50%–150%**, same pitch. Hold − / + to repeat; click the number to type one. While playing, a new speed is heard once the button is let go.
+- **Slowing a song makes its pieces longer, and each piece after the song's first slides** to where it would start at the new speed: pieces that touched still touch, gaps stretch with the speed.
+- **Fades keep their length as heard** (a 2 s fade stays 2 s at any speed; still at most half the piece).
+- Double-click the slider or the speed number: back to 100%. A value other than 100% shows in yellow.
+- **Undo:** a whole slider drag, a whole hold of − / +, or a typed number is one step.
+- **Stored per song:** `Song.speed` (1 = 100%) and `Song.volume` (0..1, the slider). Clips keep song seconds (`srcIn`/`srcOut`) and timeline seconds (`start`, fades); a timeline second plays `speed` song seconds.
+- **Playback:** a song at 100% plays straight from its audio, as before. At any other speed each piece plays through the live speed tool, fed the song a piece at a time with censored stretches already backward ([stretchVoice.ts](../../src/audio/stretchVoice.ts), [material.ts](../../src/audio/material.ts)), like the long-show test. Checked in the browser: steady sound for 26 s at 80% (past the first 10 s piece), volume at 50% heard at a quarter of the level, loop at 80%. **Not heard by the user yet**, and not tried on the Dell or a Chromebook.
+- Export (piece 5) will render the speed offline.
 
 ### Keys
 

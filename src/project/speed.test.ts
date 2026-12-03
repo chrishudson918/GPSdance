@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+  censorSelection,
+  clipsFrom,
+  emptyProject,
+  fadePoints,
+  mixLength,
+  setFades,
+  setSpeed,
+  setVolume,
+  splitClip,
+  trimEnd,
+  trimStart,
+  volumeGain,
+  withOnlySong,
+  type Project,
+} from './project';
+
+/** A 100 s song split into three back-to-back pieces: 0-40, 40-70, 70-100. */
+function threePieces(): Project {
+  let p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
+  p = splitClip(p, p.clips[0].id, 40)!.project;
+  p = splitClip(p, p.clips[1].id, 70)!.project;
+  return p;
+}
+
+describe('withOnlySong', () => {
+  it('starts a song at 100% speed and full volume', () => {
+    const p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
+    expect(p.songs[0]).toMatchObject({ speed: 1, volume: 1 });
+  });
+});
+
+describe('setSpeed', () => {
+  it('makes pieces longer at half speed, and later pieces slide so they still touch', () => {
+    const before = threePieces();
+    const p = setSpeed(before, before.songs[0].id, 0.5);
+    expect(p.songs[0].speed).toBe(0.5);
+    expect(p.clips.map((c) => c.start)).toEqual([0, 80, 140]);
+    expect(mixLength(p)).toBe(200);
+  });
+
+  it('measures from where the song first starts, and keeps gaps in step with the speed', () => {
+    let p = threePieces();
+    p = { ...p, clips: p.clips.map((c, i) => ({ ...c, start: c.start + 10 + i * 5 })) }; // starts 10, 55, 90
+    p = setSpeed(p, p.songs[0].id, 2 / 2.5); // 80%
+    expect(p.clips.map((c) => +c.start.toFixed(6))).toEqual([10, 66.25, 110]);
+  });
+
+  it('rounds to 1% and stays within 50%-150%', () => {
+    const p = threePieces();
+    const id = p.songs[0].id;
+    expect(setSpeed(p, id, 0.333).songs[0].speed).toBe(0.5);
+    expect(setSpeed(p, id, 9).songs[0].speed).toBe(1.5);
+    expect(setSpeed(p, id, 1.014).songs[0].speed).toBe(1.01);
+  });
+
+  it('keeps fade lengths as heard, capped at half the shorter piece', () => {
+    let p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 10 });
+    p = setFades(p, p.clips[0].id, 2, 4);
+    const slow = setSpeed(p, p.songs[0].id, 0.5); // 20 s long
+    expect(slow.clips[0]).toMatchObject({ fadeIn: 2, fadeOut: 4 });
+    const fast = setSpeed(p, p.songs[0].id, 1.5); // 6.67 s long: fades capped at 3.33 s
+    expect(fast.clips[0].fadeIn).toBe(2);
+    expect(fast.clips[0].fadeOut).toBeCloseTo(10 / 3, 6);
+  });
+
+  it('goes back to the same places when set back to 100%', () => {
+    const p = threePieces();
+    const id = p.songs[0].id;
+    const back = setSpeed(setSpeed(p, id, 0.73), id, 1);
+    expect(back.clips.map((c) => +c.start.toFixed(9))).toEqual([0, 40, 70]);
+  });
+});
+
+describe('editing at a speed', () => {
+  // The whole 100 s song at 50%: 200 s on the timeline.
+  const slow = () => {
+    const p = withOnlySong(emptyProject(), { name: 'A.mp3', driveId: 'd', duration: 100 });
+    return setSpeed(p, p.songs[0].id, 0.5);
+  };
+
+  it('plays song seconds at the speed from a timeline spot', () => {
+    const [play] = clipsFrom(slow(), 50);
+    expect(play).toMatchObject({ offset: 25, into: 50, length: 150, speed: 0.5 });
+  });
+
+  it('splits at the song second under the playhead', () => {
+    const p = slow();
+    const { project } = splitClip(p, p.clips[0].id, 50)!;
+    expect(project.clips.map((c) => [c.srcIn, c.srcOut, c.start])).toEqual([
+      [0, 25, 0],
+      [25, 100, 50],
+    ]);
+  });
+
+  it('trims by timeline seconds', () => {
+    const p = slow();
+    const id = p.clips[0].id;
+    expect(trimStart(p, id, 20).clips[0]).toMatchObject({ srcIn: 10, start: 20 });
+    expect(trimEnd(p, id, -20).clips[0]).toMatchObject({ srcOut: 90 });
+    expect(trimEnd(p, id, 50).clips[0].srcOut).toBe(100); // never past the song's end
+  });
+
+  it('censors the song seconds under a time selection', () => {
+    const p = censorSelection(slow(), 20, 24, null)!;
+    expect(p.songs[0].censors).toMatchObject([{ start: 10, end: 12 }]);
+  });
+
+  it('fades over timeline seconds', () => {
+    const p = slow();
+    const clip = { ...p.clips[0], fadeIn: 4, fadeOut: 0 };
+    expect(fadePoints(clip, 0, 0.5)).toEqual([
+      [0, 0],
+      [4, 1],
+      [200, 1],
+    ]);
+  });
+});
+
+describe('setVolume', () => {
+  it('rounds to 1% and stays within 0-100%', () => {
+    const p = threePieces();
+    const id = p.songs[0].id;
+    expect(setVolume(p, id, 0.456).songs[0].volume).toBe(0.46);
+    expect(setVolume(p, id, 1.4).songs[0].volume).toBe(1);
+    expect(setVolume(p, id, -1).songs[0].volume).toBe(0);
+  });
+
+  it('leaves the clips alone', () => {
+    const p = threePieces();
+    expect(setVolume(p, p.songs[0].id, 0.5).clips).toBe(p.clips);
+  });
+
+  it('hears the slider squared', () => {
+    expect(volumeGain(1)).toBe(1);
+    expect(volumeGain(0.5)).toBe(0.25);
+    expect(volumeGain(0)).toBe(0);
+  });
+});

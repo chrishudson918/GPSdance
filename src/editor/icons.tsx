@@ -47,6 +47,19 @@ const PATHS = {
       <path d="M8 12h8" />
     </>
   ),
+  // Song row header (piece 3, mockup /mockups/speed-volume/): a speaker and a speed dial.
+  volume: (
+    <>
+      <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+      <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+    </>
+  ),
+  speed: (
+    <>
+      <path d="M4 18a8 8 0 1 1 16 0" />
+      <path d="M12 18l4-6" />
+    </>
+  ),
   undo: (
     <>
       <path d="M9 14L4 9l5-5" />

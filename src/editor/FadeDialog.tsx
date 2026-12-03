@@ -6,15 +6,17 @@ import { clipLength, type Clip } from '../project/project';
 
 interface Props {
   clip: Clip;
+  /** The clip's song speed (fades are in seconds as heard, so the clip's length depends on it). */
+  speed: number;
   songName: string;
   onApply: (fadeIn: number, fadeOut: number) => void;
   onCancel: () => void;
 }
 
-export default function FadeDialog({ clip, songName, onApply, onCancel }: Props) {
+export default function FadeDialog({ clip, speed, songName, onApply, onCancel }: Props) {
   const [fadeIn, setFadeIn] = useState(String(clip.fadeIn));
   const [fadeOut, setFadeOut] = useState(String(clip.fadeOut));
-  const half = Math.floor((clipLength(clip) / 2) * 10) / 10;
+  const half = Math.floor((clipLength(clip, speed) / 2) * 10) / 10;
   const read = (text: string) => (Number.isFinite(Number(text)) ? Number(text) : 0);
 
   return (
