@@ -18,9 +18,9 @@ Clickable mockups: https://chrishudson918.github.io/GPSdance/mockups/editor/ (so
 
 Which toolbar buttons to keep is **not** final: see "Review once it's running" below.
 
-## BPM, measures and the grid (piece 4, decided 2026-12-02)
+## BPM, measures and the grid (piece 4, decided and built 2026-12-02)
 
-Interviewed and mocked up 2026-12-02 (`/mockups/bpm-grid/`). A first plan (below, "Set aside") was mocked up and dropped by the user as too much; this simpler one replaces it:
+Interviewed and mocked up 2026-12-02 (`/mockups/bpm-grid/`). Code: [grid.ts](../../src/project/grid.ts) (the grid math), [bpm.ts](../../src/audio/bpm.ts) (finding the BPM), [clicks.ts](../../src/audio/clicks.ts) and `setClickTrack` in [playback.ts](../../src/audio/playback.ts) (the click track). A first plan (below, "Set aside") was mocked up and dropped by the user as too much; this simpler one replaces it:
 
 - **The BPM is found when a song is opened** ("Finding BPM…" for a couple of seconds) and becomes **the project's BPM**. Stored twice: the project's BPM (`Project.bpm`, the grid) and the song's own found BPM (`Song.bpm`), so step 2 can decide what a second song at another BPM does without changing the file.
 - **One grid for the project, like REAPER:** measure 1 starts at 0:00, 4/4 only. The song usually doesn't start on its "1", so **the user trims its start to the "1" and lines it up with a measure line** (Snap helps). The app doesn't guess the "1".

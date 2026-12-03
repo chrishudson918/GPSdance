@@ -9,7 +9,7 @@ Ideas go on here only with the user's yes, after a check against [VISION.md](VIS
 
 ## Now
 
-- **Build step 1: the one-song Editor** (all tools, Drive in and out), tried on the Dell in five pieces. Pieces 1–2 built (2026-12-01); then the transport bar, time selection + loop, REAPER-style fades and the censor (2026-12-02). Piece 3 (speed + volume, plus a level meter and Mute / Solo) built (2026-12-02). Piece 4 (BPM, measures, grid, snap) is next. [design/build-plan.md](design/build-plan.md).
+- **Build step 1: the one-song Editor** (all tools, Drive in and out), tried on the Dell in five pieces. Pieces 1–2 built (2026-12-01); then the transport bar, time selection + loop, REAPER-style fades and the censor (2026-12-02). Piece 3 (speed + volume, plus a level meter and Mute / Solo) built (2026-12-02). Piece 4 (BPM, measures, grid, Snap, click track) built (2026-12-02), made simpler than first planned. Piece 5 (save / reopen, export) is next. [design/build-plan.md](design/build-plan.md).
 - Chromebook proof of concept (6 tests; [design/tech-stack.md](design/tech-stack.md)), the build-vs-buy decision point. All six have passed; left: test 5 on the Chromebook from the live address, test 6 with a student login, and fixing the Picker key's website restriction.
 - Long-show memory test on the Dell 3120 (page built 2026-11-18). Straight play, jumps and live slowing at 75% have passed in short runs (tab 250 MB at 75%, 2026-11-19); a full 40-minute run at a practice speed is next. See [design/player.md](design/player.md).
 
@@ -34,6 +34,7 @@ Ideas go on here only with the user's yes, after a check against [VISION.md](VIS
 
 ## Later
 
+- **8-counts, 3/4 and 6/8, fixing each song's "1"** (flag, ◀ / ▶, tap along), a grid per song with tempo flags: set aside from piece 4 as too much for now (user, 2026-12-02). [design/editor.md](design/editor.md).
 - **Fade shapes:** right-click a fade's line to pick its shape (straight, smooth, fast or slow start…), heard and drawn, like REAPER. (User, 2026-12-02: "Later".)
 - Move hosting to Firebase in the district's Google Cloud project.
 - Allow-list request for the web filter; trust request for the Workspace admin.

@@ -43,7 +43,7 @@ Each piece is checked here (`npm run check` and the browser), then pushed live a
 1. Sign in, pick a song from Drive, see its waveform, play it, move the playhead. **Built and live; the user tried it with their personal Gmail (2026-12-01).**
 2. Trim, split, delete, fades, undo/redo. **Built and live (2026-12-01); tried by the user on their desktop (2026-12-02).** Their feedback became a fixes round (transport, loop, REAPER-style fades, keys) and the censor, both live (2026-12-02).
 3. Speed and volume. **Built and live (2026-12-02):** interviewed and mocked up (`/mockups/speed-volume/`), then changed twice after the user saw it (Speed became a 50–100% slider). The meter, Mute and Solo came in too (`/mockups/mute-solo/`, layout 1). Rules in [editor.md](editor.md). Not yet tried by ear or on the Dell.
-4. BPM, the ruler (measures shown with the time), snap (magnet, off by default), grid lines (1/2–1/16) and the click track. **Interviewed and mocked up 2026-12-02** (`/mockups/bpm-grid/`); the first plan was made simpler (see [editor.md](editor.md)).
+4. BPM, the ruler (measures shown with the time), snap (magnet, off by default), grid lines (1/2–1/16) and the click track. **Interviewed and mocked up 2026-12-02** (`/mockups/bpm-grid/`); the first plan was made simpler (see [editor.md](editor.md)). **Built and live (2026-12-02);** not yet tried with real songs or on the Dell.
 5. Save to Drive and reopen; export MP3 and WAV (the censor was built early).
 
 ## Steps 2–5
